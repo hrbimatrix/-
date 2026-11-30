@@ -1,22 +1,23 @@
 import { useState, useEffect, useCallback } from "react";
-import emailjs from "@emailjs/browser";
 
-// ── EmailJS 설정 ──────────────────────────────────────────
-// EmailJS 가입 후 아래 값을 본인 계정 정보로 교체하세요
-const EJS_SERVICE  = "service_5b1skl5";
-const EJS_TEMPLATE = "template_1cw68sm";
-const EJS_PUBLIC   = "GtagXiJ0WuIWlvJue";
-const NOTIFY_TO    = "insa@bimatrix.co.kr";
+// ── 알림 메일 ──────────────────────────────────────────────
+// 2026-11-30 개인 Gmail(EmailJS) → 회사 Supabase 발송 창구(checklist-notify)로 교체.
+// 받는 사람은 창구 쪽에서 insa@bimatrix.co.kr 로 고정돼 있다. 창구 코드: supabase/functions/checklist-notify/index.ts
+const NOTIFY_FN   = "https://hontxxomiezpikjgwayv.supabase.co/functions/v1/checklist-notify";
+const NOTIFY_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhvbnR4eG9taWV6cGlramd3YXl2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzgwODkzODgsImV4cCI6MjA5MzY2NTM4OH0.l6oiw0zbWvpQ7DeJZLAm1gjNWaojfhPYQKuc1sdo5Rg";
 
-async function sendEmail(subject, body, toName=""){
+async function sendEmail(subject, body){
   try{
-    await emailjs.send(EJS_SERVICE, EJS_TEMPLATE,
-      {to_email:NOTIFY_TO, to_name:"인사기획팀", subject, body, email:NOTIFY_TO},
-      {publicKey: EJS_PUBLIC}
-    );
+    const r = await fetch(NOTIFY_FN, {
+      method:"POST",
+      headers:{"Content-Type":"application/json", apikey:NOTIFY_ANON, Authorization:`Bearer ${NOTIFY_ANON}`},
+      body:JSON.stringify({subject, body}),
+    });
+    const d = await r.json().catch(()=>({}));
+    if(!r.ok || !d.ok) throw new Error(d.text || `HTTP ${r.status}`);
     return true;
   } catch(e){
-    console.error("EmailJS error:",e);
+    console.error("메일 발송 오류:",e);
     return false;
   }
 }
@@ -946,7 +947,7 @@ const [rejectReason,setRejectReason]=useState("");
   }
   async function sendItemMail(){
     const ok=await sendEmail(mailSubject,mailBody);
-    toast(ok?"✉️ 알림 메일이 발송되었습니다.":"메일 발송 실패. EmailJS 설정을 확인하세요.",ok?"success":"error");
+    toast(ok?"✉️ 알림 메일이 발송되었습니다.":"메일 발송 실패. 잠시 후 다시 시도해 주세요.",ok?"success":"error");
     setMailModal(null);
   }
   async function sendAllMail(){
@@ -958,7 +959,7 @@ const [rejectReason,setRejectReason]=useState("");
     if(!over.length){toast("기한 초과된 미완료 항목이 없습니다.","info");return;}
     const body=`안녕하세요.\n\n${emp.name}님(${emp.department} / ${emp.position})의 다음 항목들이 기한 내에 완료되지 않았습니다:\n\n${over.map(o=>`• ${o.label}\n  → 제출 기한: ${o.deadline}까지`).join("\n\n")}\n\n기한 내에 완료해주시기 바랍니다.\n\n인사팀 드림`;
     const ok=await sendEmail(`[온보딩 알림] ${emp.name}님 미완료 항목 안내`,body);
-    toast(ok?`${over.length}개 미완료 항목 알림 발송 완료`:"메일 발송 실패. EmailJS 설정을 확인하세요.",ok?"success":"error");
+    toast(ok?`${over.length}개 미완료 항목 알림 발송 완료`:"메일 발송 실패. 잠시 후 다시 시도해 주세요.",ok?"success":"error");
   }
 
   function openNoteFromToolbar(){
@@ -1491,7 +1492,7 @@ function OffboardingDetail({employee, checks:initChecks, tpl:initTpl, onBack, is
 
   async function sendMail(){
     const ok=await sendEmail(mailSubject,mailBody);
-    toast(ok?"✉️ 알림 메일이 발송되었습니다.":"메일 발송 실패. EmailJS 설정을 확인하세요.",ok?"success":"error");
+    toast(ok?"✉️ 알림 메일이 발송되었습니다.":"메일 발송 실패. 잠시 후 다시 시도해 주세요.",ok?"success":"error");
     setMailModal(null);
   }
 
@@ -1972,7 +1973,7 @@ function AdminDashboard({onBack}){
     if(!over.length){toast("미수행 기한 초과 항목이 없습니다.","info");return;}
     const body=`안녕하세요.\n\n${emp.name}님(${emp.department} / ${emp.position})의 다음 항목들이 기한 내에 완료되지 않았습니다:\n\n${over.map(o=>`• ${o.label}\n  → 제출 기한: ${o.deadline}까지`).join("\n\n")}\n\n기한 내에 완료해주시기 바랍니다.\n\n인사팀 드림`;
     const ok=await sendEmail(`[온보딩 알림] ${emp.name}님 미완료 항목 안내`,body);
-    toast(ok?`${emp.name}님 알림 발송 완료 (${over.length}개)`:"메일 발송 실패. EmailJS 설정을 확인하세요.",ok?"success":"error");
+    toast(ok?`${emp.name}님 알림 발송 완료 (${over.length}개)`:"메일 발송 실패. 잠시 후 다시 시도해 주세요.",ok?"success":"error");
   }
 
   function handleRowClick(emp){

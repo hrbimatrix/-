@@ -1,0 +1,46 @@
+# 회사 깃허브(hrbimatrix)에 코드를 올리면 자동으로 빌드해서 GitHub Pages(onboarding.bimatrix.co.kr)에 띄운다.
+# 2026-11-30 개인 Vercel에서 옮기며 추가. 저장소 Settings → Pages → Source 는 "GitHub Actions" 여야 한다.
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+        env:
+          CI: false   # 경고를 오류로 보지 않게 (Vercel과 같은 동작)
+      # 화면 안 다른 주소로 바로 들어와도 첫 화면이 뜨게 (Vercel 의 rewrites 와 같은 역할)
+      - run: cp build/index.html build/404.html
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
