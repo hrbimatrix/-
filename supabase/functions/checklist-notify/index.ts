@@ -12,7 +12,6 @@ import nodemailer from "npm:nodemailer@6.9.16";
 const ALLOWED_ORIGINS = [
   "https://onboarding.bimatrix.co.kr",
   "https://hrbimatrix.github.io",
-  "https://onboarding-sigma-tawny.vercel.app", // 옮기는 동안만 — 옛 Vercel 정리 후 지워도 됨
 ];
 const TO = "insa@bimatrix.co.kr";
 const FROM_NAME = "비아이매트릭스 인사기획팀";
