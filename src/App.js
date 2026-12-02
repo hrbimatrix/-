@@ -245,6 +245,31 @@ const NX_CSS=`
 .nx-item.done .nx-ck::after{content:"";width:9px;height:5px;border-left:2.4px solid #fff;border-bottom:2.4px solid #fff;transform:rotate(-45deg) translateY(-1px)}
 .nx-note{margin:-4px 18px 12px 56px;background:#fffbf0;border:1px solid #f5a62330;border-radius:16px;padding:9px 14px}
 .nx-notice{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#fffbf0;border:1px solid #f5a62340;border-radius:20px;padding:10px 16px;margin-bottom:14px}
+.nx-pickhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 14px;padding:0 4px 12px 1px;border-bottom:1px dashed #dfe3ea;font-size:12.5px;font-weight:700;color:var(--ink2)}
+.nx-pickhead .lab{cursor:pointer;user-select:none}
+.nx-pickhead .cnt{color:var(--blue-d)}
+.nx-pickhead .legend{margin-left:auto;display:flex;align-items:center;gap:6px;color:var(--sub);font-weight:600}
+.nx-pickhead .legend .sq{width:14px;height:14px;border-radius:4px;border:2px solid #303236;background:#fff;display:inline-block}
+.nx-pickhead .legend .ci{width:14px;height:14px;border-radius:50%;background:var(--blue);display:inline-block;margin-left:12px}
+.nx-pickrow{display:flex;align-items:flex-start;gap:10px}
+.nx-pickcell{flex:none;width:22px;height:60px;display:flex;align-items:center;justify-content:center}
+.nx-pickbody{flex:1;min-width:0}
+.nx-pick{width:20px;height:20px;border-radius:6px;border:2px solid #b3bac6;background:#fff;cursor:pointer;display:grid;place-items:center;flex:none;padding:0;transition:all .15s}
+.nx-pick:hover{border-color:#303236}
+.nx-pick.on{background:#303236;border-color:#303236}
+.nx-pick.on::after{content:"";width:9px;height:5px;border-left:2.2px solid #fff;border-bottom:2.2px solid #fff;transform:rotate(-45deg) translateY(-1px)}
+.nx-pick.some{border-color:#303236}
+.nx-pick.some::after{content:"";width:9px;height:2.6px;background:#303236;border-radius:2px}
+.nx-item.picked{background:linear-gradient(180deg,#f1f4f9,#e4e9f2);border-color:#cfd6e2}
+.nx-bulk{position:sticky;bottom:18px;z-index:60;display:flex;align-items:center;gap:8px;flex-wrap:wrap;width:max-content;max-width:100%;margin:0 auto;padding:8px 10px 8px 20px;border-radius:99px;
+  background:#303236;color:#fff;box-shadow:0 14px 34px rgba(0,0,0,.32);animation:nxin .2s ease}
+.nx-bulk .cnt{font-size:13.5px;font-weight:700;margin-right:6px;white-space:nowrap}
+.nx-bulk .cnt b{color:#9cc8ff;font-size:15px;margin-right:2px}
+.nx-bulk button{height:36px;padding:0 15px;border-radius:99px;border:0;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap;transition:filter .15s}
+.nx-bulk button:hover{filter:brightness(.94)}
+.nx-bulk .done{background:var(--blue);color:#fff}
+.nx-bulk .undone{background:#fff;color:#2a2d33}
+.nx-bulk .clear{background:transparent;color:#c5cad3}
 .nx-donebox{background:linear-gradient(135deg,#2b8cff,#62b4ff);border-radius:30px;padding:24px;margin-top:4px;color:#fff;text-align:center;box-shadow:0 14px 30px rgba(43,140,255,.28)}
 `;
 const nxg=(id,a,b)=>(<linearGradient id={id} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={a}/><stop offset="1" stopColor={b}/></linearGradient>);
@@ -390,6 +415,50 @@ function NxDateRange({label,from,to,onChange}){
       </div>
     </div>)}
   </span>);
+}
+
+// ── 체크리스트 일괄 처리 (2026-12-02) ──
+// 줄 바깥 왼쪽의 검은 '네모' = 일괄 처리할 항목 고르기, 줄 안의 파란 '동그라미' = 완료 표시. 둘이 헷갈리지 않게 모양·자리·색을 다르게 했다.
+// 고른 목록은 화면에만 있는 값이라 저장하지 않는다 (지워진 항목은 자동으로 빠진다).
+function usePicks(allIds){
+  const [picked,setPicked]=useState({});
+  const ids=allIds.filter(id=>picked[id]);
+  const all=allIds.length>0&&ids.length===allIds.length;
+  const toggle=id=>setPicked(p=>{const n={...p};if(n[id])delete n[id];else n[id]=true;return n;});
+  const toggleAll=()=>setPicked(all?{}:Object.fromEntries(allIds.map(id=>[id,true])));
+  const clear=()=>setPicked({});
+  return {picked,ids,all,some:ids.length>0&&!all,toggle,toggleAll,clear};
+}
+function NxPick({on,some,onClick,title}){
+  return(<button type="button" className={"nx-pick"+(on?" on":some?" some":"")} role="checkbox" aria-checked={on?"true":some?"mixed":"false"}
+    title={title} aria-label={title} onClick={e=>{e.stopPropagation();onClick();}}/>);
+}
+function NxPickHead({picks,total}){
+  const label=picks.all?"전체 선택 해제":"전체 선택";
+  return(<div className="nx-pickhead">
+    <NxPick on={picks.all} some={picks.some} onClick={picks.toggleAll} title={label}/>
+    <span className="lab" onClick={picks.toggleAll}>{label}</span>
+    {picks.ids.length>0&&<span className="cnt">{picks.ids.length}/{total}개 선택</span>}
+    <span className="legend"><i className="sq"/>네모 = 일괄 처리할 항목 선택<i className="ci"/>동그라미 = 완료 표시</span>
+  </div>);
+}
+// 하나 이상 고르면 화면 아래쪽에 뜨는 일괄 처리 막대 (고른 항목이 없으면 아예 안 보인다)
+function NxBulkBar({count,onSet,onClear}){
+  if(!count)return null;
+  return(<div className="nx-bulk" role="toolbar" aria-label="일괄 처리">
+    <span className="cnt"><b>{count}</b>개 선택</span>
+    <button type="button" className="done" onClick={()=>onSet(true)}>완료로 변경</button>
+    <button type="button" className="undone" onClick={()=>onSet(false)}>미완료로 변경</button>
+    <button type="button" className="clear" onClick={onClear}>선택 해제</button>
+  </div>);
+}
+// 고른 항목만 완료/미완료로 바꾼 새 체크 기록을 만든다. 이미 그 상태인 항목과 고르지 않은 항목은 건드리지 않는다
+function bulkChecks(checks,ids,val){
+  const next={...checks}; let n=0;
+  ids.forEach(id=>{if(!!next[id]!==val){next[id]=val;n++;}});
+  const word=val?"완료":"미완료";
+  const msg=n?`${n}개 항목을 ${word}로 바꿨습니다.${ids.length>n?` (${ids.length-n}개는 이미 ${word})`:""}`:`고른 ${ids.length}개 항목은 이미 ${word} 상태입니다.`;
+  return {next,n,msg};
 }
 
 // ── UI primitives ──
@@ -1063,6 +1132,7 @@ function AdminDetail({employee:initEmp,checks:initChecks,tpl:initTpl,onBack}){
   const [extReqs,setExtReqs]=useState([]);
 
   const [selectedItem,setSelectedItem]=useState(null);
+  const picks=usePicks(tpl.flatMap(c=>c.items.map(i=>i.id)));   // 일괄 처리 대상 (네모 체크)
 
   // modals / inline-edits
   const [editJoinDate,setEditJoinDate]=useState(false);
@@ -1113,6 +1183,15 @@ const [rejectReason,setRejectReason]=useState("");
     const next={...checks,[itemId]:!checks[itemId]};
     setChecks(next); await save(`checks_${emp.id}`,next,true);
     toast(next[itemId]?"✅ 완료 처리했습니다.":"↩️ 완료를 취소했습니다.",next[itemId]?"success":"info");
+  }
+
+  // 고른 항목만 한 번에 완료/미완료로
+  async function bulkSet(val){
+    if(!picks.ids.length)return;
+    const {next,n,msg}=bulkChecks(checks,picks.ids,val);
+    picks.clear();
+    if(n){setChecks(next); await save(`checks_${emp.id}`,next,true);}
+    toast(msg,n?"success":"info");
   }
 
   async function applyJoinDate(){
@@ -1397,6 +1476,7 @@ const filteredExtReqs=extReqs.slice().reverse().filter(r=>{
               <SBtn onClick={()=>setResetConfirm(true)} bg="#fff3cc" color="#c07800" style={{fontSize:11}}>↩️ 기본 명단으로 되돌리기</SBtn>
             </div>
           )}
+          {total>0&&<NxPickHead picks={picks} total={total}/>}
           {tpl.length===0&&<div className="nx-empty">카테고리가 없습니다.</div>}
           {tpl.map((cat,ci)=>{
             const catDone=cat.items.filter(i=>checks[i.id]).length;
@@ -1450,10 +1530,13 @@ const filteredExtReqs=extReqs.slice().reverse().filter(r=>{
                 const note=notes[item.id];
                 const isSelected=selectedItem?.itemId===item.id;
                 const pendingExt=extReqs.find(r=>r.itemId===item.id&&r.status==="pending");
-                return(<div key={item.id}>
-                  <div className={"nx-item"+(done?" done":"")+(isSelected?" sel":"")+(over&&!done?" over":"")}
+                const isPicked=!!picks.picked[item.id];
+                return(<div key={item.id} className="nx-pickrow">
+                  <div className="nx-pickcell"><NxPick on={isPicked} onClick={()=>picks.toggle(item.id)} title="일괄 처리할 항목으로 선택"/></div>
+                  <div className="nx-pickbody">
+                  <div className={"nx-item"+(done?" done":"")+(isSelected?" sel":"")+(over&&!done?" over":"")+(isPicked?" picked":"")}
                     onClick={()=>setSelectedItem(isSelected?null:{itemId:item.id,catId:cat.id,label:item.label,catDueDays:cat.dueDays})}>
-                    <span className="nx-ck" onClick={e=>{e.stopPropagation();adminToggle(item.id);}} title="관리자 체크/해제"/>
+                    <span className="nx-ck" onClick={e=>{e.stopPropagation();adminToggle(item.id);}} title="완료 표시 — 누르면 완료/미완료가 바뀝니다"/>
                     {editItemId===item.id?(
                       <div style={{flex:1,display:"flex",gap:5,alignItems:"center"}} onClick={e=>e.stopPropagation()}>
                         <input value={editItemVal} onChange={e=>setEditItemVal(e.target.value)} autoFocus
@@ -1488,6 +1571,7 @@ const filteredExtReqs=extReqs.slice().reverse().filter(r=>{
                       <div style={{fontSize:13,color:"#5a4a20",lineHeight:1.6,whiteSpace:"pre-wrap"}}>{note.text}</div>
                     </div>
                   )}
+                  </div>
                 </div>);
               })}
             </div>);
@@ -1508,6 +1592,7 @@ const filteredExtReqs=extReqs.slice().reverse().filter(r=>{
             ))}
           </div>
         )}
+        <NxBulkBar count={picks.ids.length} onSet={bulkSet} onClear={picks.clear}/>
       </div>
     </div>
 
@@ -1638,6 +1723,7 @@ function OffboardingDetail({employee, checks:initChecks, tpl:initTpl, onBack, is
   const [showSurvey,setShowSurvey]=useState(false);
   const [surveyDone,setSurveyDone]=useState(false);
   const [survey,setSurvey]=useState(null);
+  const picks=usePicks(tpl.flatMap(c=>c.items.map(i=>i.id)));   // 일괄 처리 대상 (네모 체크, 관리자 화면 전용)
 
   useEffect(()=>{
     Promise.all([
@@ -1657,6 +1743,14 @@ function OffboardingDetail({employee, checks:initChecks, tpl:initTpl, onBack, is
     const next={...checks,[id]:!checks[id]};
     setChecks(next); await save(`off_checks_${employee.id}`,next,true);
     if(next[id])toast("✅ 항목 완료!","success");
+  }
+  // 고른 항목만 한 번에 완료/미완료로
+  async function bulkSet(val){
+    if(!picks.ids.length)return;
+    const {next,n,msg}=bulkChecks(checks,picks.ids,val);
+    picks.clear();
+    if(n){setChecks(next); await save(`off_checks_${employee.id}`,next,true);}
+    toast(msg,n?"success":"info");
   }
   async function updOv(next){setItemOverrides(next); await save(`off_item_overrides_${employee.id}`,next,true);}
   async function updTpl(next){setTpl(next); await save(isAdmin?`off_emp_tpl_${employee.id}`:"offboarding_template",next,true);}
@@ -1780,6 +1874,7 @@ function OffboardingDetail({employee, checks:initChecks, tpl:initTpl, onBack, is
             <div className="nx-k"><b>체크리스트</b>{total}개 항목</div>
             <button className="nx-plus" onClick={()=>setAddItemModal(true)}><i>+</i>항목 추가</button>
           </div>
+          {isAdmin&&allItems.length>0&&<NxPickHead picks={picks} total={allItems.length}/>}
           {allItems.length===0&&<div className="nx-empty">항목이 없습니다.</div>}
           {allItems.map(item=>{
             const isDone=!!checks[item.id];
@@ -1787,9 +1882,12 @@ function OffboardingDetail({employee, checks:initChecks, tpl:initTpl, onBack, is
             const over=isOverdue(employee.leaveDate,effDue,isDone);
             const isEditing=editDueId===item.id;
             const note=notes[item.id];
-            return(<div key={item.id}>
-              <div className={"nx-item"+(isDone?" done":"")+(over&&!isDone?" over":"")} onClick={()=>toggle(item.id)}>
-                <span className="nx-ck"/>
+            const isPicked=isAdmin&&!!picks.picked[item.id];
+            return(<div key={item.id} className={isAdmin?"nx-pickrow":undefined}>
+              {isAdmin&&<div className="nx-pickcell"><NxPick on={isPicked} onClick={()=>picks.toggle(item.id)} title="일괄 처리할 항목으로 선택"/></div>}
+              <div className="nx-pickbody">
+              <div className={"nx-item"+(isDone?" done":"")+(over&&!isDone?" over":"")+(isPicked?" picked":"")} onClick={()=>toggle(item.id)}>
+                <span className="nx-ck" title="완료 표시 — 줄을 누르면 완료/미완료가 바뀝니다"/>
                 <span className="tx">{item.label}</span>
                 {over&&!isDone&&<Badge text="기한초과" color="#e5484d"/>}
                 {note&&<span title="메모 있음" style={{fontSize:13}}>💬</span>}
@@ -1843,6 +1941,7 @@ function OffboardingDetail({employee, checks:initChecks, tpl:initTpl, onBack, is
                   <div style={{fontSize:13,color:"#5a4a20",lineHeight:1.6,whiteSpace:"pre-wrap"}}>{note.text}</div>
                 </div>
               )}
+              </div>
             </div>);
           })}
           {pct===100&&(<div className="nx-donebox">
@@ -1855,6 +1954,7 @@ function OffboardingDetail({employee, checks:initChecks, tpl:initTpl, onBack, is
             </div>}
           </div>)}
         </div>
+        {isAdmin&&<NxBulkBar count={picks.ids.length} onSet={bulkSet} onClear={picks.clear}/>}
       </div>
     </div>
 
