@@ -141,7 +141,7 @@ const NX_CSS=`
   display:flex;align-items:center;gap:7px;box-shadow:0 8px 18px rgba(0,0,0,.20);transition:transform .15s}
 .nx-plus:hover{transform:scale(1.04)}
 .nx-plus i{font-style:normal;font-size:21px;font-weight:300;line-height:1;margin-top:-2px}
-.nx-tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.nx-tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:flex-end;margin-left:auto}
 .nx-search{display:flex;align-items:center;gap:9px;width:230px;height:42px;padding:0 16px 0 14px;border-radius:99px;border:2px solid #fff;
   background:linear-gradient(180deg,#fff,#f2f4f7);box-shadow:0 4px 10px rgba(40,60,100,.08);transition:box-shadow .15s}
 .nx-search:focus-within{box-shadow:0 0 0 3px rgba(43,140,255,.22), 0 4px 10px rgba(40,60,100,.08)}
@@ -153,6 +153,30 @@ const NX_CSS=`
 .nx-selw::after{content:"▾";position:absolute;right:13px;top:50%;transform:translateY(-50%);font-size:11px;color:var(--sub);pointer-events:none}
 .nx-sel{appearance:none;-webkit-appearance:none;height:42px;border:2px solid #fff;background:linear-gradient(180deg,#fff,#f2f4f7);border-radius:99px;padding:0 30px;min-width:118px;
   text-align:center;text-align-last:center;font-size:13px;font-weight:600;color:var(--ink2);box-shadow:0 4px 10px rgba(40,60,100,.08);cursor:pointer;outline:0}
+.nx-datew.act::after{display:none}
+.nx-datebtn{display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
+.nx-datebtn:focus-visible{box-shadow:0 0 0 3px rgba(43,140,255,.22), 0 4px 10px rgba(40,60,100,.08)}
+.nx-datew.act .nx-datebtn{color:var(--blue-d)}
+.nx-dclr{position:absolute;right:10px;top:50%;transform:translateY(-50%);border:0;background:#e3e7ee;color:#6f7785;width:18px;height:18px;border-radius:50%;font-size:10px;cursor:pointer;padding:0;line-height:18px}
+.nx-cal{position:absolute;right:0;top:calc(100% + 10px);z-index:40;width:312px;padding:16px;border-radius:26px;background:linear-gradient(180deg,#fff,#f6f8fb);border:2px solid #fff;
+  box-shadow:0 24px 60px rgba(30,50,90,.24);cursor:default}
+.nx-cal-f{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.nx-cal-f button{border:2px solid #eef0f3;background:#f6f7f9;border-radius:16px;padding:8px 12px;text-align:left;font-size:13.5px;font-weight:700;color:var(--ink);cursor:pointer;transition:all .15s}
+.nx-cal-f button small{display:block;font-size:11px;font-weight:600;color:var(--sub);margin-bottom:2px}
+.nx-cal-f button.none{color:#a9b0bc}
+.nx-cal-f button.on{border-color:var(--blue);background:#eef5ff}
+.nx-cal-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.nx-cal-h b{font-size:14.5px;font-weight:800;color:var(--ink)}
+.nx-cal-h button{width:30px;height:30px;border-radius:50%;border:0;background:#eef0f3;color:var(--ink2);font-size:17px;cursor:pointer;line-height:1;padding:0 0 2px}
+.nx-cal-h button:hover{background:#e3e7ee}
+.nx-cal-g{display:grid;grid-template-columns:repeat(7,1fr);row-gap:3px}
+.nx-cal-g .w{font-size:11px;font-weight:700;color:var(--sub);text-align:center;padding:4px 0 6px}
+.nx-cal-g .d{height:36px;border:0;background:transparent;font-size:13px;font-weight:600;color:var(--ink2);cursor:pointer;border-radius:50%;padding:0}
+.nx-cal-g .d:hover{background:#eef0f3}
+.nx-cal-g .d.today{box-shadow:inset 0 0 0 1.5px #c3cedf}
+.nx-cal-g .d.mid{background:#e6f0ff;border-radius:0;color:var(--blue-d)}
+.nx-cal-g .d.edge{background:var(--blue);color:#fff;box-shadow:0 3px 8px rgba(43,140,255,.4)}
+.nx-cal-b{display:flex;justify-content:space-between;align-items:center;margin-top:12px}
 .nx-scroll{overflow-x:auto;margin:0 -8px;padding:0 8px 4px}
 .nx-grid{display:grid;grid-template-columns:44px 92px 1.2fr 1.7fr .8fr 1.1fr .8fr 1.9fr 96px 150px;align-items:center;column-gap:8px;min-width:1010px}
 .nx-thead{padding:8px 22px 8px 14px;font-size:12px;font-weight:700;color:var(--sub)}
@@ -295,6 +319,77 @@ function NxPeople({rows,isOff,pctOf,onOpen,dbl,empty="해당하는 인원이 없
       {rows.length===0&&<div className="nx-empty">{empty}</div>}
     </div>
   </div>);
+}
+
+// 기간 고르기 (달력, 2026-12-02): 알약 버튼을 누르면 달력이 열리고 시작일·종료일을 각각 고른다.
+// 값은 "YYYY-MM-DD" 또는 ""(안 고름). 날짜를 누르는 즉시 onChange(from,to) 로 알린다.
+function NxDateRange({label,from,to,onChange}){
+  const [open,setOpen]=useState(false);
+  const [field,setField]=useState("from");   // 다음에 누르는 날짜가 들어갈 칸
+  const [ym,setYm]=useState(()=>{const d=new Date();return {y:d.getFullYear(),m:d.getMonth()};});
+  const [leftAlign,setLeftAlign]=useState(false);
+  const ref=useRef(null);
+  useEffect(()=>{
+    if(!open)return;
+    const onDown=e=>{if(ref.current&&!ref.current.contains(e.target))setOpen(false);};  // 바깥을 누르면 닫힌다
+    const onKey=e=>{if(e.key==="Escape")setOpen(false);};
+    document.addEventListener("mousedown",onDown); document.addEventListener("keydown",onKey);
+    return()=>{document.removeEventListener("mousedown",onDown);document.removeEventListener("keydown",onKey);};
+  },[open]);
+  const pad=n=>String(n).padStart(2,"0");
+  const iso=(y,m,d)=>`${y}-${pad(m+1)}-${pad(d)}`;
+  const now=new Date(), today=iso(now.getFullYear(),now.getMonth(),now.getDate());
+  function toggle(){
+    if(!open){
+      const base=from||to||today;             // 고른 날짜가 있으면 그 달부터 보여 준다
+      setYm({y:parseInt(base.slice(0,4),10),m:parseInt(base.slice(5,7),10)-1});
+      setField(from&&!to?"to":"from");
+      const r=ref.current?ref.current.getBoundingClientRect():null;
+      setLeftAlign(!!r&&r.right-324<130);     // 왼쪽에 자리가 없으면(사이드바에 가려지면) 왼쪽 맞춤으로 연다
+    }
+    setOpen(o=>!o);
+  }
+  function pick(d){
+    if(field==="from"){onChange(d,to&&to<d?"":to); setField("to");}
+    else if(from&&d<from)onChange(d,from);    // 종료일을 시작일보다 앞 날짜로 고르면 둘을 맞바꾼다
+    else onChange(from,d);
+  }
+  const move=n=>setYm(p=>{const d=new Date(p.y,p.m+n,1);return {y:d.getFullYear(),m:d.getMonth()};});
+  const lead=new Date(ym.y,ym.m,1).getDay(), last=new Date(ym.y,ym.m+1,0).getDate();
+  const cells=[...Array(lead).fill(0),...Array.from({length:last},(_,i)=>i+1)];
+  const active=!!(from||to);
+  const short=v=>v?v.slice(2).replace(/-/g,"."):"";
+  return(<span className={"nx-selw nx-datew"+(active?" act":"")} ref={ref}>
+    <button type="button" className="nx-sel nx-datebtn" onClick={toggle} aria-haspopup="dialog" aria-expanded={open}
+      title={active?`${label} ${from||"처음"} ~ ${to||"끝"}`:`${label} 기간 고르기`}>
+      {active?`${short(from)} ~ ${short(to)}`.trim():label}
+    </button>
+    {active&&<button type="button" className="nx-dclr" title={`${label} 초기화`} onClick={()=>{onChange("","");setField("from");}}>✕</button>}
+    {open&&(<div className="nx-cal" style={leftAlign?{left:0,right:"auto"}:undefined} role="dialog" aria-label={`${label} 기간 선택`}>
+      <div className="nx-cal-f">
+        <button type="button" className={(field==="from"?"on":"")+(from?"":" none")} onClick={()=>setField("from")}><small>시작일</small>{from||"날짜 선택"}</button>
+        <button type="button" className={(field==="to"?"on":"")+(to?"":" none")} onClick={()=>setField("to")}><small>종료일</small>{to||"날짜 선택"}</button>
+      </div>
+      <div className="nx-cal-h">
+        <button type="button" onClick={()=>move(-1)} aria-label="이전 달">‹</button>
+        <b>{ym.y}년 {ym.m+1}월</b>
+        <button type="button" onClick={()=>move(1)} aria-label="다음 달">›</button>
+      </div>
+      <div className="nx-cal-g">
+        {["일","월","화","수","목","금","토"].map(w=><span key={w} className="w">{w}</span>)}
+        {cells.map((c,i)=>{
+          if(!c)return <span key={"e"+i}/>;
+          const d=iso(ym.y,ym.m,c);
+          const edge=d===from||d===to, mid=!!from&&!!to&&d>from&&d<to;
+          return(<button type="button" key={d} data-date={d} className={"d"+(edge?" edge":"")+(mid?" mid":"")+(d===today?" today":"")} onClick={()=>pick(d)}>{c}</button>);
+        })}
+      </div>
+      <div className="nx-cal-b">
+        <button type="button" className="nx-btn d" onClick={()=>{onChange("","");setField("from");}}>초기화</button>
+        <button type="button" className="nx-btn p" onClick={()=>setOpen(false)}>닫기</button>
+      </div>
+    </div>)}
+  </span>);
 }
 
 // ── UI primitives ──
@@ -1831,6 +1926,34 @@ const rankOfPos=p=>{
 const empIdNum=s=>{const m=String(s||"").match(/\d+/);return m?parseInt(m[0],10):Number.MAX_SAFE_INTEGER;};
 
 // 통계 탭 — 꺾은선 그래프·순위 막대
+// 통계용 조직 묶음 (2026-12-02 요청): 하위 조직을 상위 조직 이름으로 합쳐서 센다.
+// 저장된 부서명은 바꾸지 않고 통계 집계·표시에서만 쓴다. 띄어쓰기·영문 대소문자는 무시하고 견준다
+// (예: "AX 컨설팅팀" = "AX컨설팅팀"). 여기 없는 조직은 원래 이름 그대로 센다.
+const ORG_GROUPS={
+  "AX사업부문":["엔터영업팀","KA 영업 2팀","금융영업팀","금융사업부","엔터영업본부","엔터사업부","공공사업부","엔터영업 1팀","엔터영업 2팀"],
+  "컨설팅사업부":["솔루션컨설팅그룹","AX 컨설팅팀","솔루션 교육","솔루션 교육팀"],
+  "전략사업본부":["SCM사업부"],
+  "DX컨설팅본부":["DX컨설팅 1팀","DX컨설팅 2팀"],
+};
+const orgNorm=v=>String(v||"").replace(/\s+/g,"").toUpperCase();
+const ORG_PARENT=(()=>{
+  const m={};
+  Object.entries(ORG_GROUPS).forEach(([parent,kids])=>{m[orgNorm(parent)]=parent;kids.forEach(k=>{m[orgNorm(k)]=parent;});});
+  return m;
+})();
+const orgGroupOf=dept=>{const raw=String(dept||"").trim()||"미정";return ORG_PARENT[orgNorm(raw)]||raw;};
+// 한 사람은 부서명 하나 → 묶음 하나에만 들어가므로 겹쳐 세지 않는다. tip 은 묶음 안 원래 조직별 인원(마우스를 올리면 보임)
+const groupByOrg=list=>{
+  const m={};
+  list.forEach(e=>{
+    const raw=String(e.department||"").trim()||"미정", key=orgGroupOf(raw);
+    if(!m[key])m[key]={name:key,n:0,parts:{}};
+    m[key].n+=1; m[key].parts[raw]=(m[key].parts[raw]||0)+1;
+  });
+  return Object.values(m).map(g=>({name:g.name,n:g.n,
+    tip:Object.entries(g.parts).sort((a,b)=>b[1]-a[1]).map(([nm,c])=>`${nm} ${c}명`).join(" · ")}));
+};
+
 // 순위 막대 (채용 대시보드 '순위표' 스타일: 번호·이름·막대·인원·% 배지)
 function RankRows({rows,bar,badgeColor,badgeBg,badgeLine,base}){
   const max=Math.max(...rows.map(r=>r.n),1);
@@ -1839,7 +1962,7 @@ function RankRows({rows,bar,badgeColor,badgeBg,badgeLine,base}){
     {rows.map((r,idx)=>(
       <div key={r.name} style={{display:"grid",gridTemplateColumns:"20px minmax(56px,118px) 1fr 40px 52px",gap:9,alignItems:"center",padding:"6px 4px",borderRadius:9,fontSize:13,minHeight:30}}>
         <span style={{fontWeight:800,color:"#151c2e",textAlign:"center",fontSize:12}}>{idx+1}</span>
-        <span style={{whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}} title={r.name}>{r.name}</span>
+        <span style={{whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}} title={r.tip||r.name}>{r.name}</span>
         <span style={{minWidth:0}}><span style={{display:"block",height:9,borderRadius:20,background:"#e6eaf0",overflow:"hidden"}}><span style={{display:"block",height:"100%",borderRadius:20,width:`${Math.max(r.n/max*100,4)}%`,background:bar}}/></span></span>
         <span style={{fontWeight:700,textAlign:"right",fontVariantNumeric:"tabular-nums"}}>{r.n}</span>
         <span style={{fontSize:11,fontWeight:700,color:badgeColor,textAlign:"center",border:`1px solid ${badgeLine}`,borderRadius:8,padding:"3px 0",background:badgeBg,fontVariantNumeric:"tabular-nums"}}>
@@ -1977,6 +2100,9 @@ function AdminDashboard({onBack}){
   // 이름·사번 검색 (부서·상태 고르기와 함께 쓴다)
   const [qOn,setQOn]=useState("");
   const [qOff,setQOff]=useState("");
+  // 입사일자 기간 (입사자 현황 전용). ""=안 고름 → 전체
+  const [joinFrom,setJoinFrom]=useState("");
+  const [joinTo,setJoinTo]=useState("");
 
   const reload=useCallback(async()=>{
     const [emps,t,er,offEmpsRaw,offTplRaw,rlReqs,ord,offOrd]=await Promise.all([
@@ -2207,6 +2333,7 @@ const filteredExt=allExtReqs.filter(r=>{
     const q=(isOff?qOff:qOn).trim().toLowerCase(), setQ=isOff?setQOff:setQOn;
     const fd=isOff?filterOffDept:filterDept, setFd=isOff?setFilterOffDept:setFilterDept;
     const fs=isOff?filterOffStatus:filterStatus, setFs=isOff?setFilterOffStatus:setFilterStatus;
+    const jf=isOff?"":joinFrom, jt=isOff?"":joinTo;   // 입사일자 기간은 입사자 현황에만 적용
     const sort=isOff?sortOff:sortOn, setSort=isOff?setSortOff:setSortOn;
     const doneN=src.filter(e=>pctOf(e)===100).length;
     const runN=src.filter(e=>{const p=pctOf(e);return p>0&&p<100;}).length;
@@ -2217,10 +2344,12 @@ const filteredExt=allExtReqs.filter(r=>{
       const p=pctOf(e);
       const okS=fs==="전체"||(fs==="진행중"&&p>0)||(fs==="미시작"&&p===0);
       const okQ=!q||String(e.name||"").toLowerCase().includes(q)||String(e.empId||"").toLowerCase().includes(q);
-      return (fd==="전체"||e.department===fd)&&okS&&okQ;
+      const jd=String(e.joinDate||"").slice(0,10);
+      const okD=(!jf&&!jt)||(!!jd&&(!jf||jd>=jf)&&(!jt||jd<=jt));   // 기간을 골랐는데 입사일이 비어 있으면 뺀다
+      return (fd==="전체"||e.department===fd)&&okS&&okQ&&okD;
     }).sort((a,b)=>cmpEmp(a,b,sort,isOff));
     const deptList=[...new Set(src.map(e=>e.department))];
-    const filtering=!!q||fd!=="전체"||fs!=="전체";
+    const filtering=!!q||fd!=="전체"||fs!=="전체"||!!jf||!!jt;
     const who=isOff?"퇴사자":"입사자", doneLabel=isOff?"처리 완료":"완료";
     return(<div className="nx-page" key={isOff?"off":"on"}>
       <NxHead chip={isOff?"Offboarding":"Onboarding"} title={`${who} 현황`} capT={isOff?"Leaver Checklist":"New Hire Checklist"}
@@ -2247,6 +2376,7 @@ const filteredExt=allExtReqs.filter(r=>{
             <span className="nx-selw"><select className="nx-sel" value={fs} onChange={e=>setFs(e.target.value)}>
               <option value="전체">상태 전체</option><option value="진행중">진행중</option><option value="미시작">미시작</option>
             </select></span>
+            {!isOff&&<NxDateRange label="입사일자" from={joinFrom} to={joinTo} onChange={(f,t)=>{setJoinFrom(f);setJoinTo(t);}}/>}
             <button className="nx-plus" onClick={()=>isOff?setShowAddOff(true):setShowAdd(true)}><i>+</i>{who} 등록</button>
           </div>
         </div>
@@ -2395,8 +2525,8 @@ const filteredExt=allExtReqs.filter(r=>{
       const joinY=employees.filter(e=>yy(e.joinDate)===thisYear).length;
       const leaveY=offEmps.filter(e=>yy(e.leaveDate)===thisYear).length;
       const grp=(list,key)=>{const m={};list.forEach(e=>{const k=String(e[key]||"미정").trim()||"미정";m[k]=(m[k]||0)+1;});return Object.entries(m).map(([name,n])=>({name,n}));};
-      const deptJoin=grp(employees,"department").sort((a,b)=>b.n-a.n);
-      const deptLeave=grp(offEmps,"department").sort((a,b)=>b.n-a.n);
+      const deptJoin=groupByOrg(employees).sort((a,b)=>b.n-a.n);     // 하위 조직은 상위 조직으로 합산
+      const deptLeave=groupByOrg(offEmps).sort((a,b)=>b.n-a.n);
       const posSort=(a,b)=>rankOfPos(a.name)-rankOfPos(b.name)||b.n-a.n;
       const posJoin=grp(employees,"position").sort(posSort);
       const posLeave=grp(offEmps,"position").sort(posSort);
@@ -2427,14 +2557,14 @@ const filteredExt=allExtReqs.filter(r=>{
           </div>
           <div className="nx-glass">
             <p className="nx-sub-t">부서별 입사</p>
-            <p className="nx-sub-d">전체 기간 기준 · % = 기준 인원 대비</p>
+            <p className="nx-sub-d">전체 기간 기준 · 하위 조직은 상위 조직으로 합산 · % = 기준 인원 대비</p>
             <RankRows rows={deptJoin} bar={JOIN_BAR} base={base} {...joinBadge}/>
           </div>
         </div>
         <div className="nx-three">
           <div className="nx-glass">
             <p className="nx-sub-t">부서별 퇴사</p>
-            <p className="nx-sub-d">전체 기간 기준 · % = 기준 인원 대비</p>
+            <p className="nx-sub-d">전체 기간 기준 · 하위 조직은 상위 조직으로 합산 · % = 기준 인원 대비</p>
             <RankRows rows={deptLeave} bar={LEAVE_BAR} base={base} {...leaveBadge}/>
           </div>
           <div className="nx-glass">
