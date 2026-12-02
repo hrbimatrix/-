@@ -1,10 +1,11 @@
 import { useState, useEffect, useCallback, useRef } from "react";
+import { createPortal } from "react-dom";
 
 const DEFAULT_TEMPLATE = [
   { id:"cat_1", category:"입사 2주 전", dueDays:-14, color:"#9B59B6",
     items:[{id:"c01",label:"근로계약서 서명 및 제출"},{id:"c02",label:"개인정보 수집·이용 동의서 제출"},
            {id:"c03",label:"보안서약서 서명 및 제출"}]},
-  { id:"cat_2", category:"입사 1주 전", dueDays:-7, color:"#2563eb",
+  { id:"cat_2", category:"입사 1주 전", dueDays:-7, color:"#2b8cff",
     items:[{id:"c04",label:"신분증 사본 제출"},{id:"c05",label:"통장 사본 제출 (급여 계좌)"},
            {id:"w01",label:"4대보험 가입신청서 제출"},{id:"w02",label:"주민등록등본 제출 (3개월 이내 발급)"},
            {id:"w03",label:"가족관계증명서 제출 (해당자)"}]},
@@ -16,14 +17,14 @@ const DEFAULT_TEMPLATE = [
            {id:"m04",label:"팀 OT(오리엔테이션) 완료"},{id:"m05",label:"멘토 1:1 미팅 완료"},
            {id:"m06",label:"사내 복지제도 안내 확인"}]},
 ];
-const CAT_COLORS = ["#e5484d","#F5A623","#2563eb","#27AE60","#9B59B6","#16A085","#E67E22","#34495E"];
+const CAT_COLORS = ["#e5484d","#F5A623","#2b8cff","#27AE60","#9B59B6","#16A085","#E67E22","#34495E"];
 
 const DEFAULT_OFFBOARDING_TEMPLATE = [
   { id:"ocat_1", category:"퇴사 당일", dueDays:0, color:"#e5484d",
     items:[{id:"o01",label:"보안유지서약서 작성 및 제출"},{id:"o02",label:"사원증 반납"}]},
   { id:"ocat_2", category:"퇴사 1주일 전", dueDays:-7, color:"#F5A623",
     items:[{id:"o03",label:"노트북 반납"},{id:"o04",label:"모니터 및 기타 장비 반납"},{id:"o05",label:"계정/시스템 접근 권한 회수"}]},
-  { id:"ocat_3", category:"퇴사 1개월 전", dueDays:-30, color:"#2563eb",
+  { id:"ocat_3", category:"퇴사 1개월 전", dueDays:-30, color:"#2b8cff",
     items:[{id:"o06",label:"인수인계 문서 작성 완료"},{id:"o07",label:"퇴직연금 정산 확인"},{id:"o08",label:"연차 발생일 계산 및 정산 확인"}]},
 ];
 
@@ -38,9 +39,9 @@ const fmtDT = iso => { if(!iso)return""; const d=new Date(iso); return `${d.getF
 
 
 function toast(msg,type="info"){
-  const C={info:"#2563eb",success:"#27AE60",warning:"#F5A623",error:"#e5484d"};
+  const C={info:"#2b8cff",success:"#27AE60",warning:"#F5A623",error:"#e5484d"};
   const el=document.createElement("div");
-  el.style.cssText=`position:fixed;bottom:26px;right:26px;background:${C[type]};color:#fff;padding:12px 20px;border-radius:10px;font-family:'Pretendard',sans-serif;font-size:14px;font-weight:600;z-index:9999;box-shadow:0 6px 24px rgba(0,0,0,.2);animation:_t .3s ease`;
+  el.style.cssText=`position:fixed;bottom:26px;right:26px;background:${C[type]};color:#fff;padding:12px 22px;border-radius:99px;font-family:'Pretendard','Malgun Gothic',sans-serif;font-size:14px;font-weight:600;z-index:9999;box-shadow:0 6px 24px rgba(0,0,0,.2);animation:_t .3s ease`;
   el.textContent=msg;
   const s=document.createElement("style"); s.textContent=`@keyframes _t{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}`; document.head.appendChild(s); document.body.appendChild(el); setTimeout(()=>el.remove(),3200);
 }
@@ -73,8 +74,231 @@ const save = async (k, v) => {
     });
   } catch {}
 };
+// ─────────────────────────────────────────────────────────
+// 새 디자인 (2026-12-02): 왼쪽 사이드바 · 유리 패널 · 알약 줄 — 공용 스타일과 틀
+// ─────────────────────────────────────────────────────────
+const NX_CSS=`
+.nx-app{--blue:#2b8cff;--blue-d:#1f6fe0;--ink:#2a2d33;--ink2:#4a4f58;--sub:#8a919e;--ok:#22b07d;--warn:#f5a623;--bad:#ef5350;
+  font-family:"Pretendard","Malgun Gothic","Apple SD Gothic Neo",sans-serif;color:var(--ink);min-height:100vh;letter-spacing:-.01em;-webkit-font-smoothing:antialiased}
+.nx-app *{box-sizing:border-box}
+.nx-app button,.nx-app input,.nx-app select,.nx-app textarea{font-family:inherit}
+.nx-bg{position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:radial-gradient(1100px 760px at 108% -8%, rgba(86,150,255,.62), rgba(150,200,235,.34) 38%, rgba(214,236,224,.22) 55%, transparent 72%),
+    radial-gradient(700px 520px at 100% 100%, rgba(120,170,250,.30), transparent 70%),#f6f7f9}
+.nx-bg::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(128deg, rgba(255,255,255,.34) 0 3px, transparent 3px 30px);
+  -webkit-mask-image:radial-gradient(900px 900px at 100% 40%, #000 0, transparent 68%);mask-image:radial-gradient(900px 900px at 100% 40%, #000 0, transparent 68%)}
+.nx-side{position:fixed;left:0;top:0;bottom:0;width:106px;z-index:5;display:flex}
+.nx-bar{width:18px;background:var(--blue)}
+.nx-col{flex:1;background:#eff0f2;display:flex;flex-direction:column;align-items:center;padding:14px 0 18px;gap:14px;box-shadow:inset -1px 0 0 rgba(0,0,0,.03)}
+.nx-navitem{display:flex;flex-direction:column;align-items:center;gap:7px}
+.nx-tile{position:relative;width:50px;height:50px;border-radius:15px;background:#fff;border:0;cursor:pointer;display:grid;place-items:center;padding:0;
+  box-shadow:0 4px 12px rgba(40,60,100,.10), 0 0 0 2px rgba(255,255,255,.9);transition:all .22s cubic-bezier(.3,1.3,.5,1)}
+.nx-tile svg{width:28px;height:28px;transition:all .22s}
+.nx-tile:hover{transform:translateY(-2px);box-shadow:0 8px 18px rgba(40,60,100,.16), 0 0 0 2px #fff}
+.nx-tile.on{width:72px;height:72px;border-radius:20px;box-shadow:0 10px 24px rgba(43,140,255,.22), 0 0 0 2px #fff}
+.nx-tile.on svg{width:42px;height:42px}
+.nx-tile.on::before{content:"";position:absolute;left:-19px;top:50%;transform:translateY(-50%);border:9px solid transparent;border-left:13px solid var(--blue);border-right:0}
+.nx-lbl{font-size:10px;color:var(--sub);font-weight:600}
+.nx-main{position:relative;margin-left:106px;padding:30px 44px 60px;min-width:1120px}
+.nx-main.bare{margin-left:0}
+.nx-topline{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;color:var(--sub);font-size:13px;margin-bottom:26px;min-height:36px}
+.nx-topline b.brand{color:var(--ink2);font-weight:700;letter-spacing:.14em;font-size:11px}
+.nx-topright{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.nx-reqs{display:flex;gap:6px;align-items:center}
+.nx-reqs-l{font-size:11.5px;font-weight:700;color:var(--sub);margin-right:2px}
+.nx-pillbtn{border:2px solid #fff;background:linear-gradient(180deg,#fff,#f2f4f7);border-radius:99px;padding:7px 14px;font-size:12.5px;font-weight:700;color:var(--ink2);
+  cursor:pointer;box-shadow:0 4px 10px rgba(40,60,100,.08);transition:all .15s;white-space:nowrap}
+.nx-pillbtn b{color:var(--blue);margin-left:3px}
+.nx-pillbtn:hover{transform:translateY(-1px);box-shadow:0 7px 14px rgba(40,60,100,.13)}
+.nx-pillbtn.on{background:#303236;color:#fff;border-color:#303236}.nx-pillbtn.on b{color:#9cc8ff}
+.nx-page{animation:nxin .28s ease}
+@keyframes nxin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.nx-head{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin-bottom:26px}
+.nx-chip{display:inline-block;background:#303236;color:#fff;font-size:13px;font-weight:500;padding:9px 22px;border-radius:99px;box-shadow:0 6px 14px rgba(0,0,0,.18)}
+.nx-h1{font-size:50px;line-height:1.1;margin:18px 0 0;font-weight:800;color:#2e3035;letter-spacing:-.03em}
+.nx-cap{margin-top:16px}
+.nx-cap .t{color:var(--blue);font-weight:700;font-size:16px}
+.nx-cap .t::after{content:"";display:block;width:30px;height:2px;background:var(--blue);margin:9px 0}
+.nx-cap p{margin:0;font-size:13px;color:var(--ink2);line-height:1.6}
+.nx-cards{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;flex:1;max-width:760px}
+.nx-card{position:relative;border-radius:26px;padding:18px 20px 16px;background:linear-gradient(180deg,rgba(255,255,255,.92),rgba(246,247,250,.78));border:2px solid #fff;
+  box-shadow:0 12px 28px rgba(50,80,130,.10), inset 0 -10px 18px rgba(205,212,224,.22);backdrop-filter:blur(10px)}
+.nx-card.click{cursor:pointer;user-select:none;transition:transform .18s, box-shadow .18s}
+.nx-card.click:hover{transform:translateY(-3px);box-shadow:0 18px 34px rgba(43,140,255,.20), inset 0 -10px 18px rgba(205,212,224,.22)}
+.nx-ic{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;margin-bottom:10px}
+.nx-ic svg{width:19px;height:19px}
+.nx-n{font-size:32px;font-weight:800;letter-spacing:-.03em;line-height:1}
+.nx-l{font-size:13px;color:var(--sub);font-weight:600;margin-top:6px}
+.nx-h{font-size:11px;color:var(--blue);font-weight:600;margin-top:5px}
+.nx-go{position:absolute;right:14px;top:14px;width:26px;height:26px;border-radius:50%;background:#303236;color:#fff;display:grid;place-items:center;font-size:13px}
+.nx-glass{position:relative;border-radius:36px;padding:26px 30px 30px;margin-bottom:20px;background:linear-gradient(180deg,rgba(255,255,255,.50),rgba(255,255,255,.26));
+  border:1.5px solid rgba(255,255,255,.95);box-shadow:0 24px 60px rgba(60,90,140,.12), inset 0 1px 0 #fff;backdrop-filter:blur(16px)}
+.nx-ttl{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px;min-height:46px}
+.nx-k{font-size:17px;color:#b7bcc5;font-weight:500}
+.nx-k b{color:var(--ink);font-weight:800;margin-right:10px}
+.nx-sub-t{font-size:15px;font-weight:800;margin:0 0 4px;color:var(--ink)}.nx-sub-d{font-size:12px;color:var(--sub);margin:0 0 14px;line-height:1.6}
+.nx-plus{height:42px;padding:0 18px 0 14px;border-radius:99px;border:0;background:#303236;color:#fff;flex:none;font-size:13.5px;font-weight:600;cursor:pointer;
+  display:flex;align-items:center;gap:7px;box-shadow:0 8px 18px rgba(0,0,0,.20);transition:transform .15s}
+.nx-plus:hover{transform:scale(1.04)}
+.nx-plus i{font-style:normal;font-size:21px;font-weight:300;line-height:1;margin-top:-2px}
+.nx-tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.nx-search{display:flex;align-items:center;gap:9px;width:230px;height:42px;padding:0 16px 0 14px;border-radius:99px;border:2px solid #fff;
+  background:linear-gradient(180deg,#fff,#f2f4f7);box-shadow:0 4px 10px rgba(40,60,100,.08);transition:box-shadow .15s}
+.nx-search:focus-within{box-shadow:0 0 0 3px rgba(43,140,255,.22), 0 4px 10px rgba(40,60,100,.08)}
+.nx-search svg{width:17px;height:17px;flex:none}
+.nx-search input{flex:1;min-width:0;border:0;outline:0;background:transparent;font-size:13.5px;color:var(--ink)}
+.nx-search input::placeholder{color:#a9b0bc}
+.nx-search .clr{border:0;background:#e3e7ee;color:#6f7785;width:18px;height:18px;border-radius:50%;font-size:10px;cursor:pointer;padding:0;line-height:18px}
+.nx-selw{position:relative;display:inline-flex;align-items:center}
+.nx-selw::after{content:"▾";position:absolute;right:13px;top:50%;transform:translateY(-50%);font-size:11px;color:var(--sub);pointer-events:none}
+.nx-sel{appearance:none;-webkit-appearance:none;height:42px;border:2px solid #fff;background:linear-gradient(180deg,#fff,#f2f4f7);border-radius:99px;padding:0 30px;min-width:118px;
+  text-align:center;text-align-last:center;font-size:13px;font-weight:600;color:var(--ink2);box-shadow:0 4px 10px rgba(40,60,100,.08);cursor:pointer;outline:0}
+.nx-scroll{overflow-x:auto;margin:0 -8px;padding:0 8px 4px}
+.nx-grid{display:grid;grid-template-columns:44px 92px 1.2fr 1.7fr .8fr 1.1fr .8fr 1.9fr 96px 150px;align-items:center;column-gap:8px;min-width:1010px}
+.nx-thead{padding:8px 22px 8px 14px;font-size:12px;font-weight:700;color:var(--sub)}
+.nx-thead span{text-align:center;user-select:none;white-space:nowrap}
+.nx-thead span.srt{cursor:pointer}
+.nx-thead span.act{color:var(--blue)}
+.nx-row{position:relative;min-height:62px;margin-bottom:12px;padding:0 22px 0 14px;border-radius:99px;font-size:14.5px;color:var(--ink2);cursor:pointer;
+  background:linear-gradient(180deg,#fff,#f3f5f8);border:2px solid #fff;box-shadow:0 7px 16px rgba(40,60,100,.09), inset 0 -8px 14px rgba(205,212,224,.22);
+  transition:transform .16s, box-shadow .16s;user-select:none}
+.nx-row:hover{transform:translateY(-2px);box-shadow:0 12px 24px rgba(43,140,255,.16), inset 0 -8px 14px rgba(205,212,224,.22)}
+.nx-row.flat{cursor:default}.nx-row.flat:hover{transform:none;box-shadow:0 7px 16px rgba(40,60,100,.09), inset 0 -8px 14px rgba(205,212,224,.22)}
+.nx-row>div{text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nx-row .id{font-size:12.5px;color:var(--sub)}
+.nx-row .nm{font-weight:800;color:var(--ink);display:flex;align-items:center;justify-content:center;gap:6px}
+.nx-row.sm{min-height:54px;font-size:13.5px;margin-bottom:9px}
+.emp-handle{display:inline-block;touch-action:none;color:#c2c8d2;font-size:17px;cursor:grab;border-radius:8px;line-height:1;padding:5px 6px;user-select:none}
+.emp-handle:hover{color:var(--blue);background:#eaf2ff}
+.emp-handle:active{cursor:grabbing}
+.emp-row.emp-dragging{opacity:.4}
+.emp-row.emp-drop-before::before,.emp-row.emp-drop-after::after{content:"";position:absolute;left:26px;right:26px;height:4px;border-radius:4px;background:var(--blue);box-shadow:0 0 0 3px rgba(43,140,255,.18)}
+.emp-row.emp-drop-before::before{top:-10px}.emp-row.emp-drop-after::after{bottom:-10px}
+.nx-prog{display:flex;align-items:center;gap:10px;padding:0 6px}
+.nx-prog .tr{flex:1;height:7px;border-radius:9px;background:#e6eaf0;overflow:hidden}
+.nx-prog .tr i{display:block;height:100%;border-radius:9px;transition:width .4s}
+.nx-prog b{font-size:12.5px;min-width:34px;text-align:right}
+.nx-badge{display:inline-block;font-size:11.5px;font-weight:700;padding:5px 11px;border-radius:99px}
+.nx-badge.run{color:#c9820a;background:#fff4dc}.nx-badge.no{color:#d93a3a;background:#ffe8e6}.nx-badge.ok{color:#14885f;background:#dff6ec}
+.nx-acts{display:flex;gap:6px;justify-content:center}
+.nx-btn{border:0;border-radius:99px;font-size:12px;font-weight:700;padding:7px 13px;cursor:pointer;transition:filter .15s;white-space:nowrap}
+.nx-btn:hover{filter:brightness(.95)}
+.nx-btn.e{background:#eaf2ff;color:var(--blue-d)}.nx-btn.d{background:#eef0f3;color:#7b8494}.nx-btn.p{background:var(--blue);color:#fff}
+.nx-empty{text-align:center;color:var(--sub);font-size:14px;padding:38px 0 24px;line-height:1.7}
+.nx-empty b{display:block;color:var(--ink2);font-size:15px;margin-bottom:4px}
+.nx-two{display:grid;grid-template-columns:1.5fr 1fr;gap:20px}
+.nx-three{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+.nx-ygrid{display:grid;grid-template-columns:repeat(6,1fr);align-items:center}
+.nx-num{width:92px;height:42px;padding:0 14px;border-radius:99px;border:2px solid #fff;background:linear-gradient(180deg,#fff,#f2f4f7);box-shadow:0 4px 10px rgba(40,60,100,.08);
+  font-size:13.5px;font-weight:600;color:var(--ink);outline:0;text-align:center}
+.nx-hint{font-size:12px;color:var(--sub);font-weight:600}
+.nx-mlist{max-height:380px;overflow:auto;padding:4px 6px 4px 2px}
+.nx-panel-row{background:linear-gradient(180deg,#fff,#f5f7fa);border:2px solid #fff;border-radius:22px;padding:13px 18px;margin-bottom:10px;box-shadow:0 6px 14px rgba(40,60,100,.08);
+  display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.nx-detail{display:grid;grid-template-columns:320px minmax(0,1fr);gap:40px;align-items:start;animation:nxin .28s ease}
+.nx-back{border:2px solid #fff;background:linear-gradient(180deg,#fff,#f2f4f7);border-radius:99px;padding:8px 16px;font-size:13px;font-weight:700;color:var(--ink2);
+  cursor:pointer;box-shadow:0 4px 10px rgba(40,60,100,.08);margin-bottom:22px}
+.nx-ring{display:flex;align-items:center;gap:16px;margin-top:24px}
+.nx-ring .a{font-weight:800;font-size:15px}.nx-ring .b{font-size:12.5px;color:var(--sub);margin-top:4px}
+.nx-meta{display:grid;gap:9px;margin-top:22px;font-size:13.5px;color:var(--ink2)}
+.nx-meta>div{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:1px dashed #dfe3ea;padding-bottom:8px;min-height:34px}
+.nx-meta span.k{color:var(--sub)}
+.nx-meta b{display:inline-flex;align-items:center;gap:8px}
+.nx-dacts{display:flex;gap:7px;flex-wrap:wrap;margin-top:16px}
+.nx-toolbar{position:sticky;top:12px;z-index:50;display:flex;align-items:center;gap:4px;flex-wrap:wrap;padding:8px 18px;margin-bottom:16px;border-radius:99px;
+  background:rgba(255,255,255,.86);border:2px solid #fff;box-shadow:0 10px 24px rgba(40,60,100,.12);backdrop-filter:blur(12px)}
+.nx-cathead{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin:20px 6px 12px}
+.nx-cathead.first{margin-top:4px}
+.nx-item{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-height:60px;padding:9px 18px 9px 22px;margin-bottom:12px;border-radius:32px;font-size:15px;color:var(--ink2);cursor:pointer;
+  background:linear-gradient(180deg,#fff,#f3f5f8);border:2px solid #fff;box-shadow:0 7px 16px rgba(40,60,100,.09), inset 0 -8px 14px rgba(205,212,224,.22);transition:box-shadow .15s}
+.nx-item.sel{box-shadow:0 0 0 3px rgba(43,140,255,.55), 0 7px 16px rgba(40,60,100,.09)}
+.nx-item.over{background:linear-gradient(180deg,#fff,#fff1f0)}
+.nx-item .tx{flex:1 1 140px}
+.nx-item.done .tx{color:var(--sub)}
+.nx-ck{width:24px;height:24px;border-radius:50%;flex:none;display:grid;place-items:center;border:2px solid #cfd5df;background:#fff;cursor:pointer;transition:all .15s}
+.nx-item.over .nx-ck{border-color:var(--bad)}
+.nx-item.done .nx-ck{border:0;background:var(--blue);box-shadow:0 3px 8px rgba(43,140,255,.45)}
+.nx-item.done .nx-ck::after{content:"";width:9px;height:5px;border-left:2.4px solid #fff;border-bottom:2.4px solid #fff;transform:rotate(-45deg) translateY(-1px)}
+.nx-note{margin:-4px 18px 12px 56px;background:#fffbf0;border:1px solid #f5a62330;border-radius:16px;padding:9px 14px}
+.nx-notice{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#fffbf0;border:1px solid #f5a62340;border-radius:20px;padding:10px 16px;margin-bottom:14px}
+.nx-donebox{background:linear-gradient(135deg,#2b8cff,#62b4ff);border-radius:30px;padding:24px;margin-top:4px;color:#fff;text-align:center;box-shadow:0 14px 30px rgba(43,140,255,.28)}
+`;
+const nxg=(id,a,b)=>(<linearGradient id={id} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={a}/><stop offset="1" stopColor={b}/></linearGradient>);
+const NX_NAV=[
+  {k:"onboarding",l:"입사자",icon:(<svg viewBox="0 0 48 48"><defs>{nxg("nxa1","#7cc0ff","#2b7cff")}{nxg("nxa2","#b9a4ff","#7a5cf0")}</defs>
+    <circle cx="31" cy="17" r="7" fill="url(#nxa2)"/><path d="M19 40c0-8 5-13 12-13s12 5 12 13z" fill="url(#nxa2)" opacity=".9"/>
+    <circle cx="18" cy="15" r="8" fill="url(#nxa1)"/><path d="M4 41c0-9 6-15 14-15s14 6 14 15z" fill="url(#nxa1)"/></svg>)},
+  {k:"offboarding",l:"퇴사자",icon:(<svg viewBox="0 0 48 48"><defs>{nxg("nxb1","#ffd27a","#ff9d2e")}{nxg("nxb2","#ff8fb5","#e84c8b")}</defs>
+    <rect x="9" y="5" width="22" height="38" rx="5" fill="url(#nxb1)"/><circle cx="25" cy="25" r="2.4" fill="#fff"/>
+    <path d="M30 24h10m0 0-5-5m5 5-5 5" stroke="url(#nxb2)" strokeWidth="4.5" fill="none" strokeLinecap="round" strokeLinejoin="round"/></svg>)},
+  {k:"stats",l:"통계",icon:(<svg viewBox="0 0 48 48"><defs>{nxg("nxc1","#7cc4ff","#2b8cff")}{nxg("nxc2","#2b8cff","#1a55e0")}</defs>
+    <rect x="6" y="26" width="9" height="16" rx="3" fill="url(#nxc1)"/><rect x="19" y="18" width="9" height="24" rx="3" fill="url(#nxc1)"/>
+    <rect x="32" y="9" width="9" height="33" rx="3" fill="url(#nxc2)"/><path d="M37 3l7 9H30z" fill="url(#nxc2)"/></svg>)},
+];
+const NXI={
+  users:(<svg viewBox="0 0 24 24" fill="none" stroke="#2b8cff" strokeWidth="2.2" strokeLinecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 3-6.5 6.5-6.5s6.5 2.5 6.5 6.5M16 5a3.5 3.5 0 010 6.5M18 13.8c2.2.8 3.5 3 3.5 6.2"/></svg>),
+  check:(<svg viewBox="0 0 24 24" fill="none" stroke="#22b07d" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>),
+  run:(<svg viewBox="0 0 24 24" fill="none" stroke="#f5a623" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round"><path d="M20 12a8 8 0 11-2.4-5.7M20 4v4h-4"/></svg>),
+  wait:(<svg viewBox="0 0 24 24" fill="none" stroke="#ef5350" strokeWidth="2.3" strokeLinecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>),
+  leave:(<svg viewBox="0 0 24 24" fill="none" stroke="#e84c8b" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round"><path d="M10 4H6.5A1.5 1.5 0 005 5.5v13A1.5 1.5 0 006.5 20H10"/><path d="M10 12h10m0 0-3.5-3.5M20 12l-3.5 3.5"/></svg>),
+  updown:(<svg viewBox="0 0 24 24" fill="none" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M8 19V5m0 0L4 9m4-4 4 4" stroke="#22b07d"/><path d="M16 5v14m0 0-4-4m4 4 4-4" stroke="#ef5350"/></svg>),
+  pct:(<svg viewBox="0 0 24 24" fill="none" stroke="#7a5cf0" strokeWidth="2.3" strokeLinecap="round"><path d="M18.5 5.5l-13 13"/><circle cx="7.5" cy="7.5" r="2.8"/><circle cx="16.5" cy="16.5" r="2.8"/></svg>),
+  search:(<svg viewBox="0 0 24 24" fill="none" stroke="#2b8cff" strokeWidth="2.4" strokeLinecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>),
+};
+// 화면 틀: 배경 + 왼쪽 사이드바 + 맨 윗줄. bare 는 사이드바 없이(직원용 화면)
+function Shell({active,onNav,right,bare,children}){
+  return(<div className="nx-app">
+    <style>{NX_CSS}</style>
+    <div className="nx-bg"/>
+    {!bare&&<nav className="nx-side"><div className="nx-bar"/><div className="nx-col">
+      {NX_NAV.map(n=>(<div key={n.k} className="nx-navitem">
+        <button className={"nx-tile"+(active===n.k?" on":"")} onClick={()=>onNav(n.k)} title={n.l}>{n.icon}</button>
+        <div className="nx-lbl">{n.l}</div>
+      </div>))}
+    </div></nav>}
+    <main className={"nx-main"+(bare?" bare":"")}>
+      <div className="nx-topline"><span><b className="brand">BI MATRIX</b>&nbsp;&nbsp;·&nbsp;&nbsp;입퇴사 관리 인사이트</span><div className="nx-topright">{right}</div></div>
+      {children}
+    </main>
+  </div>);
+}
+function NxHead({chip,title,capT,cap,children}){
+  return(<div className="nx-head">
+    <div><span className="nx-chip">{chip}</span><h1 className="nx-h1">{title}</h1>
+      <div className="nx-cap"><div className="t">{capT}</div><p>{cap}</p></div></div>
+    {children}
+  </div>);
+}
+function NxCard({icon,bg,n,l,hint,color,onClick}){
+  return(<div className={"nx-card"+(onClick?" click":"")} onClick={onClick}>
+    {onClick&&<span className="nx-go">›</span>}
+    <div className="nx-ic" style={{background:bg}}>{icon}</div>
+    <div className="nx-n" style={color?{color}:undefined}>{n}</div><div className="nx-l">{l}</div>
+    {hint&&<div className="nx-h">{hint}</div>}
+  </div>);
+}
+// 명단 창 공용 줄 (완료 명단·통계 명단). dbl 이면 더블클릭, 아니면 한 번 클릭으로 상세
+function NxPeople({rows,isOff,pctOf,onOpen,dbl,empty="해당하는 인원이 없습니다."}){
+  const cols=pctOf?"90px 1fr 1.5fr .8fr 1.1fr 70px":"90px 1fr 1.5fr .8fr 1.1fr";
+  const g={display:"grid",gridTemplateColumns:cols,columnGap:8,alignItems:"center"};
+  return(<div>
+    <div className="nx-thead" style={{...g,padding:"6px 24px 8px 18px"}}>
+      {["사번","성명","부서","직급",isOff?"퇴사일":"입사일",...(pctOf?["완료율"]:[])].map(h=><span key={h}>{h}</span>)}
+    </div>
+    <div className="nx-mlist">
+      {rows.map(e=>(<div key={e.id} className="nx-row sm" style={g}
+        onClick={dbl?undefined:()=>onOpen(e)} onDoubleClick={dbl?()=>onOpen(e):undefined}>
+        <div className="id">{e.empId||"-"}</div><div className="nm">{e.name}</div><div>{e.department}</div><div>{e.position}</div>
+        <div>{isOff?e.leaveDate:e.joinDate}</div>
+        {pctOf&&<div style={{fontWeight:800,color:pctOf(e)===100?"#22b07d":"#f5a623"}}>{pctOf(e)}%</div>}
+      </div>))}
+      {rows.length===0&&<div className="nx-empty">{empty}</div>}
+    </div>
+  </div>);
+}
+
 // ── UI primitives ──
-function ProgressRing({pct,size=64,stroke=6,color="#2563eb",textColor="#151c2e",trackColor="#e8ecf0"}){
+function ProgressRing({pct,size=64,stroke=6,color="#2b8cff",textColor="#151c2e",trackColor="#e8ecf0"}){
   const r=(size-stroke)/2,circ=2*Math.PI*r,off=circ-(pct/100)*circ;
   return(<svg width={size} height={size} style={{transform:"rotate(-90deg)"}}>
     <circle cx={size/2} cy={size/2} r={r} fill="none" stroke={trackColor} strokeWidth={stroke}/>
@@ -88,50 +312,50 @@ function Badge({text,color}){
 function FI({value,onChange,placeholder="",type="text",style={},onKeyDown,autoFocus}){
   const [f,setF]=useState(false);
   return <input autoFocus={autoFocus} type={type} value={value} onChange={onChange} placeholder={placeholder} onKeyDown={onKeyDown}
-    style={{width:"100%",padding:"10px 13px",borderRadius:9,border:`1.5px solid ${f?"#2563eb":"#e3e9f2"}`,fontSize:14,outline:"none",boxSizing:"border-box",transition:"border .2s",fontFamily:"inherit",...style}}
+    style={{width:"100%",padding:"11px 16px",borderRadius:16,border:`1.5px solid ${f?"#2b8cff":"#e3e9f2"}`,fontSize:14,outline:"none",boxSizing:"border-box",transition:"border .2s",fontFamily:"inherit",...style}}
     onFocus={()=>setF(true)} onBlur={()=>setF(false)}/>;
 }
 function Field({label,children}){return <div style={{marginBottom:14}}><label style={{fontSize:12,fontWeight:700,color:"#66718c",display:"block",marginBottom:5,letterSpacing:".4px"}}>{label}</label>{children}</div>;}
 function Modal({title,onClose,children,width=480,titleColor="#151c2e"}){
-  return(<div style={{position:"fixed",inset:0,background:"rgba(10,18,40,.5)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:400,padding:16}} onClick={onClose}>
-    <div style={{background:"#fff",borderRadius:20,padding:"32px 28px",width,maxWidth:"94vw",maxHeight:"90vh",overflowY:"auto",boxShadow:"0 20px 80px rgba(0,0,0,.24)"}} onClick={e=>e.stopPropagation()}>
+  return createPortal(<div style={{position:"fixed",inset:0,background:"rgba(40,50,70,.28)",backdropFilter:"blur(6px)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:400,padding:16,fontFamily:"'Pretendard','Malgun Gothic',sans-serif"}} onClick={onClose}>
+    <div style={{background:"linear-gradient(180deg,rgba(255,255,255,.97),rgba(246,248,251,.96))",border:"2px solid #fff",borderRadius:34,padding:"28px 28px 30px",width,maxWidth:"94vw",maxHeight:"90vh",overflowY:"auto",boxShadow:"0 30px 80px rgba(30,50,90,.28)"}} onClick={e=>e.stopPropagation()}>
       <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:20}}>
-        <h3 style={{fontWeight:800,fontSize:17,color:titleColor,margin:0}}>{title}</h3>
-        <button onClick={onClose} style={{background:"#f4f7fb",border:"none",borderRadius:8,width:32,height:32,cursor:"pointer",fontSize:15,color:"#66718c"}}>✕</button>
+        <h3 style={{fontWeight:800,fontSize:20,color:titleColor,margin:0,letterSpacing:"-.02em"}}>{title}</h3>
+        <button onClick={onClose} style={{background:"#303236",border:"none",borderRadius:"50%",width:36,height:36,flexShrink:0,cursor:"pointer",fontSize:14,color:"#fff"}}>✕</button>
       </div>
       {children}
     </div>
-  </div>);
+  </div>,document.body);
 }
 function ConfirmDialog({message,onYes,onNo,yesColor="#e5484d",yesLabel="Yes, 삭제",noLabel="No"}){
-  return(<div style={{position:"fixed",inset:0,background:"rgba(10,18,40,.55)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:500,padding:16}}>
-    <div style={{background:"#fff",borderRadius:18,padding:"32px 28px",width:380,maxWidth:"92vw",boxShadow:"0 20px 80px rgba(0,0,0,.24)"}}>
+  return createPortal(<div style={{position:"fixed",inset:0,background:"rgba(40,50,70,.32)",backdropFilter:"blur(6px)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:500,padding:16,fontFamily:"'Pretendard','Malgun Gothic',sans-serif"}}>
+    <div style={{background:"#fff",border:"2px solid #fff",borderRadius:30,padding:"32px 28px",width:380,maxWidth:"92vw",boxShadow:"0 30px 80px rgba(30,50,90,.28)"}}>
       <div style={{fontSize:22,textAlign:"center",marginBottom:14}}>⚠️</div>
       <p style={{fontSize:15,fontWeight:600,color:"#151c2e",textAlign:"center",lineHeight:1.6,margin:"0 0 24px"}}>{message}</p>
       <div style={{display:"flex",gap:10}}>
-        <button onClick={onYes} style={{flex:1,background:yesColor,color:"#fff",border:"none",borderRadius:10,padding:"13px",fontSize:14,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>{yesLabel}</button>
-        <button onClick={onNo} style={{flex:1,background:"transparent",color:"#66718c",border:"1.5px solid #e3e9f2",borderRadius:10,padding:"13px",fontSize:14,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>{noLabel}</button>
+        <button onClick={onYes} style={{flex:1,background:yesColor,color:"#fff",border:"none",borderRadius:99,padding:"13px",fontSize:14,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>{yesLabel}</button>
+        <button onClick={onNo} style={{flex:1,background:"transparent",color:"#66718c",border:"1.5px solid #e3e9f2",borderRadius:99,padding:"13px",fontSize:14,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>{noLabel}</button>
       </div>
     </div>
-  </div>);
+  </div>,document.body);
 }
-function SBtn({children,onClick,bg="#f0f4fa",color="#2563eb",hoverBg,style={},title=""}){
+function SBtn({children,onClick,bg="#f0f4fa",color="#2b8cff",hoverBg,style={},title=""}){
   const [hov,setHov]=useState(false);
   return <button onClick={onClick} title={title}
     onMouseEnter={()=>setHov(true)} onMouseLeave={()=>setHov(false)}
-    style={{background:hov&&hoverBg?hoverBg:bg,color,border:"none",borderRadius:7,padding:"4px 10px",fontSize:11,fontWeight:700,cursor:"pointer",fontFamily:"inherit",transition:"background .15s,opacity .15s",opacity:hov?0.85:1,...style}}>{children}</button>;
+    style={{background:hov&&hoverBg?hoverBg:bg,color,border:"none",borderRadius:99,padding:"5px 11px",fontSize:11,fontWeight:700,cursor:"pointer",fontFamily:"inherit",transition:"background .15s,opacity .15s",opacity:hov?0.85:1,...style}}>{children}</button>;
 }
-function PBtn({children,onClick,color="#2563eb",disabled=false,style={}}){
-  return <button onClick={disabled?undefined:onClick} disabled={disabled} style={{background:color,color:"#fff",border:"none",borderRadius:10,padding:"12px 18px",fontSize:14,fontWeight:700,cursor:disabled?"not-allowed":"pointer",opacity:disabled?.5:1,fontFamily:"inherit",...style}}>{children}</button>;
+function PBtn({children,onClick,color="#2b8cff",disabled=false,style={}}){
+  return <button onClick={disabled?undefined:onClick} disabled={disabled} style={{background:color,color:"#fff",border:"none",borderRadius:99,padding:"12px 18px",fontSize:14,fontWeight:700,cursor:disabled?"not-allowed":"pointer",opacity:disabled?.5:1,fontFamily:"inherit",...style}}>{children}</button>;
 }
 function OBtn({children,onClick,color="#66718c",style={}}){
-  return <button onClick={onClick} style={{background:"transparent",color,border:`1.5px solid ${color}`,borderRadius:10,padding:"11px 18px",fontSize:14,fontWeight:600,cursor:"pointer",fontFamily:"inherit",...style}}>{children}</button>;
+  return <button onClick={onClick} style={{background:"transparent",color,border:`1.5px solid ${color}`,borderRadius:99,padding:"11px 18px",fontSize:14,fontWeight:600,cursor:"pointer",fontFamily:"inherit",...style}}>{children}</button>;
 }
-function IBtn({icon,label,onClick,active=false,disabled=false,color="#2563eb"}){
+function IBtn({icon,label,onClick,active=false,disabled=false,color="#2b8cff"}){
   const [h,setH]=useState(false);
   return(<button onClick={disabled?undefined:onClick} title={label} onMouseEnter={()=>setH(true)} onMouseLeave={()=>setH(false)}
     style={{display:"flex",flexDirection:"column",alignItems:"center",gap:2,background:active?"#e8f0ff":h&&!disabled?"#f0f4fa":"transparent",
-      border:`1.5px solid ${active?color:"transparent"}`,borderRadius:8,padding:"5px 8px",cursor:disabled?"not-allowed":"pointer",
+      border:`1.5px solid ${active?color:"transparent"}`,borderRadius:14,padding:"5px 9px",cursor:disabled?"not-allowed":"pointer",
       opacity:disabled?.35:1,transition:"all .15s",minWidth:46,fontFamily:"inherit"}}>
     <span style={{fontSize:16,lineHeight:1}}>{icon}</span>
     <span style={{fontSize:9,fontWeight:700,color:active?color:"#66718c",letterSpacing:".2px",whiteSpace:"nowrap"}}>{label}</span>
@@ -202,16 +426,16 @@ function UserHome({onLogin}){
     <div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",fontFamily:"'Pretendard',sans-serif",position:"relative",padding:"16px",background:"radial-gradient(1000px 480px at 85% -10%,#d5e8ff 0%,transparent 60%),radial-gradient(900px 420px at -10% 0%,#dbf1ff 0%,transparent 55%),#f2f5fb"}}>
       <div style={{background:"#fff",borderRadius:28,boxShadow:"0 8px 48px rgba(37,99,235,.13)",padding:"40px 32px",width:"100%",maxWidth:420,position:"relative",zIndex:1}}>
         <div style={{textAlign:"center",marginBottom:24}}>
-          <div style={{width:64,height:64,background:"linear-gradient(135deg,#2563eb,#38bdf8)",borderRadius:18,display:"flex",alignItems:"center",justifyContent:"center",margin:"0 auto 16px",fontSize:28}}>✅</div>
+          <div style={{width:64,height:64,background:"linear-gradient(135deg,#2b8cff,#38bdf8)",borderRadius:18,display:"flex",alignItems:"center",justifyContent:"center",margin:"0 auto 16px",fontSize:28}}>✅</div>
           <div style={{fontSize:11,fontWeight:700,letterSpacing:"3px",color:"#38bdf8",marginBottom:8}}>BI MATRIX</div>
           <h2 style={{fontSize:18,fontWeight:800,color:"#151c2e",margin:"0 0 10px",lineHeight:1.5}}>모든 온보딩 체크리스트가<br/>완료되었습니다.</h2>
           <p style={{fontSize:13,color:"#66718c",lineHeight:1.7,margin:0}}>접속이 필요한 경우,<br/>인사기획팀에 문의주세요.</p>
         </div>
         <div style={{borderTop:"1px solid #f0f0f8",paddingTop:20}}>
           {reloginSent?(
-            <div style={{background:"#f0f8ff",border:"1px solid #2563eb30",borderRadius:12,padding:"16px",textAlign:"center"}}>
+            <div style={{background:"#f0f8ff",border:"1px solid #2b8cff30",borderRadius:12,padding:"16px",textAlign:"center"}}>
               <div style={{fontSize:20,marginBottom:8}}>📬</div>
-              <div style={{fontWeight:700,fontSize:14,color:"#2563eb",marginBottom:4}}>재로그인 요청이 접수되었습니다</div>
+              <div style={{fontWeight:700,fontSize:14,color:"#2b8cff",marginBottom:4}}>재로그인 요청이 접수되었습니다</div>
               <div style={{fontSize:12,color:"#66718c",lineHeight:1.6}}>인사기획팀 승인 후 접속 가능합니다.</div>
             </div>
           ):(
@@ -221,7 +445,7 @@ function UserHome({onLogin}){
                 placeholder="재접속이 필요한 사유를 입력해주세요." rows={3}
                 style={{width:"100%",padding:"10px 13px",borderRadius:9,border:"1.5px solid #e3e9f2",fontSize:13,outline:"none",resize:"none",fontFamily:"inherit",boxSizing:"border-box",lineHeight:1.6,marginBottom:10}}/>
               <button onClick={submitReloginRequest}
-                style={{width:"100%",padding:"13px",borderRadius:14,border:"none",background:"linear-gradient(135deg,#2563eb,#38bdf8)",color:"#fff",fontSize:14,fontWeight:700,cursor:"pointer",fontFamily:"inherit",marginBottom:10}}>
+                style={{width:"100%",padding:"13px",borderRadius:14,border:"none",background:"linear-gradient(135deg,#2b8cff,#38bdf8)",color:"#fff",fontSize:14,fontWeight:700,cursor:"pointer",fontFamily:"inherit",marginBottom:10}}>
                 재로그인 요청 보내기
               </button>
             </>
@@ -262,7 +486,7 @@ function UserHome({onLogin}){
   if(!type) return wrap(
     <div style={{display:"flex",flexDirection:"column",gap:14}}>
       <div style={{display:"flex",gap:14,flexWrap:"wrap"}}>
-        {[{key:"onboarding",label:"입사자",sub:"온보딩 체크리스트",grad:"linear-gradient(135deg,#2563eb,#38bdf8)",
+        {[{key:"onboarding",label:"입사자",sub:"온보딩 체크리스트",grad:"linear-gradient(135deg,#2b8cff,#38bdf8)",
             icon:<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10,17 15,12 10,7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>},
           {key:"offboarding",label:"퇴사자",sub:"오프보딩 체크리스트",grad:"linear-gradient(135deg,#e84c8b,#e5484d)",
             icon:<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16,17 21,12 16,7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>}
@@ -292,8 +516,8 @@ function UserHome({onLogin}){
   );
 
   const isOn=type==="onboarding";
-  const accentGrad=isOn?"linear-gradient(135deg,#2563eb,#38bdf8)":"linear-gradient(135deg,#e84c8b,#e5484d)";
-  const accentColor=isOn?"#2563eb":"#e5484d";
+  const accentGrad=isOn?"linear-gradient(135deg,#2b8cff,#38bdf8)":"linear-gradient(135deg,#e84c8b,#e5484d)";
+  const accentColor=isOn?"#2b8cff":"#e5484d";
   return wrap(
     <div style={{display:"flex",flexDirection:"column",gap:13}}>
       <button onClick={()=>{setType(null);setErr("");}} style={{background:"none",border:"none",color:"#9090aa",fontSize:13,cursor:"pointer",fontFamily:"inherit",fontWeight:600,textAlign:"left",marginBottom:2,padding:0}}>← 유형 선택으로</button>
@@ -399,7 +623,7 @@ function UserChecklist({employee,onBack}){
 
   return(<div style={{minHeight:"100vh",background:"radial-gradient(1000px 480px at 85% -10%,#d5e8ff 0%,transparent 60%),radial-gradient(900px 420px at -10% 0%,#dbf1ff 0%,transparent 55%),#f2f5fb",fontFamily:"'Pretendard',sans-serif"}}>
     {/* Header */}
-    <div style={{background:"linear-gradient(135deg,#2563eb,#38bdf8)",padding:"24px 28px",color:"#fff"}}>
+    <div style={{background:"linear-gradient(135deg,#2b8cff,#38bdf8)",padding:"24px 28px",color:"#fff"}}>
       <div style={{maxWidth:780,margin:"0 auto"}}>
         <button onClick={onBack}
           onMouseEnter={e=>e.currentTarget.style.background="rgba(255,255,255,.25)"}
@@ -539,7 +763,7 @@ function UserChecklist({employee,onBack}){
           })}
         </div>);
       })}
-      {pct===100&&(<div style={{background:"linear-gradient(135deg,#2563eb,#38bdf8)",borderRadius:16,padding:"24px",color:"#fff",textAlign:"center"}}>
+      {pct===100&&(<div style={{background:"linear-gradient(135deg,#2b8cff,#38bdf8)",borderRadius:16,padding:"24px",color:"#fff",textAlign:"center"}}>
         <div style={{fontSize:32,marginBottom:8}}>🎉</div>
         <div style={{fontWeight:800,fontSize:18}}>모든 온보딩 항목을 완료했습니다!</div>
         <div style={{marginTop:10}}>
@@ -574,11 +798,11 @@ function UserChecklist({employee,onBack}){
           <textarea value={extReason} onChange={e=>setExtReason(e.target.value)} placeholder="연장이 필요한 사유를 상세히 입력해주세요."
             style={{width:"100%",height:100,padding:"10px 13px",borderRadius:9,border:"1.5px solid #e3e9f2",fontSize:13,outline:"none",boxSizing:"border-box",resize:"vertical",fontFamily:"inherit",lineHeight:1.6}}/>
         </Field>
-        <div style={{background:"#f0f8ff",border:"1px solid #2563eb30",borderRadius:8,padding:"9px 13px",fontSize:12,color:"#2563eb",marginBottom:16}}>
+        <div style={{background:"#f0f8ff",border:"1px solid #2b8cff30",borderRadius:8,padding:"9px 13px",fontSize:12,color:"#2b8cff",marginBottom:16}}>
           ℹ️ 요청 후 인사팀 검토를 거쳐 승인/반려 처리됩니다.
         </div>
         <div style={{display:"flex",gap:10}}>
-          <PBtn onClick={submitExt} color="#2563eb" style={{flex:1}}>요청 보내기</PBtn>
+          <PBtn onClick={submitExt} color="#2b8cff" style={{flex:1}}>요청 보내기</PBtn>
           <OBtn onClick={()=>{setExtModal(null);setExtDays("");setExtReason("");}} style={{flex:1}}>취소</OBtn>
         </div>
       </Modal>
@@ -608,7 +832,7 @@ function AdminLogin({onLogin,onBack}){
       </div>
       <FI type="password" value={pw} onChange={e=>setPw(e.target.value)} placeholder="비밀번호 입력" style={{marginBottom:10}} onKeyDown={e=>e.key==="Enter"&&submit()}/>
       {err&&<p style={{color:"#e5484d",fontSize:13,margin:"0 0 10px",background:"#fff0f0",padding:"8px 12px",borderRadius:8}}>{err}</p>}
-      <button onClick={submit} style={{width:"100%",padding:"14px",borderRadius:14,border:"none",background:"linear-gradient(135deg,#2563eb,#38bdf8)",color:"#fff",fontSize:14,fontWeight:700,cursor:"pointer",fontFamily:"inherit",boxShadow:"0 4px 14px rgba(37,99,235,.25)",marginBottom:10}}>로그인</button>
+      <button onClick={submit} style={{width:"100%",padding:"14px",borderRadius:14,border:"none",background:"linear-gradient(135deg,#2b8cff,#38bdf8)",color:"#fff",fontSize:14,fontWeight:700,cursor:"pointer",fontFamily:"inherit",boxShadow:"0 4px 14px rgba(37,99,235,.25)",marginBottom:10}}>로그인</button>
       <button onClick={onBack} style={{width:"100%",padding:"13px",borderRadius:14,border:"1.5px solid #e2e4f0",background:"#fff",color:"#6b6b8a",fontSize:14,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>← 돌아가기</button>
     </div>
   </div>);
@@ -657,7 +881,7 @@ function SurveyModal({onClose,onSubmit,type="on",initialData=null}){
           style={{width:"100%",padding:"10px 13px",borderRadius:9,border:"1.5px solid #e3e9f2",fontSize:13,outline:"none",resize:"none",fontFamily:"inherit",boxSizing:"border-box",lineHeight:1.6}}/>
       </Field>
       <div style={{marginTop:8}}>
-        <button onClick={submit} style={{width:"100%",background:"linear-gradient(135deg,#2563eb,#38bdf8)",color:"#fff",border:"none",borderRadius:10,padding:"12px 18px",fontSize:14,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>설문 제출</button>
+        <button onClick={submit} style={{width:"100%",background:"linear-gradient(135deg,#2b8cff,#38bdf8)",color:"#fff",border:"none",borderRadius:10,padding:"12px 18px",fontSize:14,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>설문 제출</button>
       </div>
     </Modal>
   );
@@ -754,7 +978,7 @@ function AdminDetail({employee:initEmp,checks:initChecks,tpl:initTpl,onBack}){
   const [addItemCatId,setAddItemCatId]=useState(null);
   const [newItemLabel,setNewItemLabel]=useState("");
   const [addCatModal,setAddCatModal]=useState(false);
-  const [newCat,setNewCat]=useState({category:"",dueDays:0,color:"#2563eb"});
+  const [newCat,setNewCat]=useState({category:"",dueDays:0,color:"#2b8cff"});
   const [editCatId,setEditCatId]=useState(null);
   const [editCatVal,setEditCatVal]=useState("");
   const [editItemId,setEditItemId]=useState(null);
@@ -900,7 +1124,7 @@ const [rejectReason,setRejectReason]=useState("");
   function applyAddCat(){
     if(!newCat.category.trim()){toast("카테고리명을 입력하세요.","warning");return;}
     updTpl([...tpl,{id:uid(),category:newCat.category.trim(),dueDays:parseInt(newCat.dueDays)||0,color:newCat.color,items:[]}]);
-    setAddCatModal(false); setNewCat({category:"",dueDays:0,color:"#2563eb"});
+    setAddCatModal(false); setNewCat({category:"",dueDays:0,color:"#2b8cff"});
   }
   function applyRenameCat(){updTpl(tpl.map(c=>c.id===editCatId?{...c,category:editCatVal}:c));setEditCatId(null);}
   function applyEditItemLabel(catId){
@@ -962,7 +1186,7 @@ async function submitReject(){
 
  const cntRejectedExt=extReqs.filter(r=>r.status==="rejected").length;
   const EXT_TABS_ADMIN=[
-    {key:"all",    icon:"📬", label:"전체",  count:cntAllExt,      color:"#2563eb", activeBg:"rgba(37,99,235,.15)"},
+    {key:"all",    icon:"📬", label:"전체",  count:cntAllExt,      color:"#2b8cff", activeBg:"rgba(37,99,235,.15)"},
     {key:"pending",icon:"⏳", label:"검토중", count:cntPendingExt,  color:"#F5A623", activeBg:"rgba(245,166,35,.15)"},
     {key:"approved",icon:"✅",label:"승인됨", count:cntApprovedExt, color:"#27AE60", activeBg:"rgba(39,174,96,.15)"},
     {key:"rejected",icon:"❌",label:"반려됨", count:cntRejectedExt, color:"#e5484d", activeBg:"rgba(232,69,69,.15)"},
@@ -975,259 +1199,222 @@ const filteredExtReqs=extReqs.slice().reverse().filter(r=>{
     return false;
   });
 
-  return(<div style={{minHeight:"100vh",background:"radial-gradient(1000px 480px at 85% -10%,#d5e8ff 0%,transparent 60%),radial-gradient(900px 420px at -10% 0%,#dbf1ff 0%,transparent 55%),#f2f5fb",fontFamily:"'Pretendard',sans-serif"}}>
+  return(<div>
+    <div className="nx-detail">
+      {/* ── 왼쪽: 사람 정보 ── */}
+      <div>
+        <button className="nx-back" onClick={onBack}>← 입사자 현황</button>
+        <div><span className="nx-chip">Onboarding · {emp.empId||"-"}</span></div>
+        <h1 className="nx-h1">{emp.name}</h1>
+        <div className="nx-ring">
+          <ProgressRing pct={pct} size={104} stroke={9} color={pct===100?"#22b07d":"#2b8cff"} textColor="#2a2d33" trackColor="#e3e8ef"/>
+          <div><div className="a">{done} / {total} 항목 완료</div><div className="b">입사 {elapsed}일차</div></div>
+        </div>
+        <div className="nx-meta">
+          <div><span className="k">부서</span><b>{emp.department}</b></div>
+          <div><span className="k">직급</span><b>{emp.position}</b></div>
+          <div><span className="k">입사일</span>
+            {editJoinDate?(
+              <b>
+                <input type="date" value={newJoinDate} onChange={e=>setNewJoinDate(e.target.value)}
+                  style={{padding:"5px 10px",borderRadius:99,border:"1.5px solid #2b8cff",fontSize:12,outline:"none",background:"#fff",color:"#151c2e"}}/>
+                <button className="nx-btn p" onClick={applyJoinDate}>저장</button>
+                <button className="nx-btn d" onClick={()=>{setEditJoinDate(false);setNewJoinDate(emp.joinDate);}}>취소</button>
+              </b>
+            ):(
+              <b>{emp.joinDate}<button className="nx-btn d" onClick={()=>setEditJoinDate(true)}>변경</button></b>
+            )}
+          </div>
+        </div>
+        <div className="nx-dacts">
+          <button className="nx-pillbtn" onClick={openBulkDue}>기한 일괄 변경</button>
+          {isCustomTpl&&<button className="nx-pillbtn" onClick={()=>setResetConfirm(true)}>기본 명단으로</button>}
+        </div>
+        {cntAllExt>0&&(<div style={{marginTop:18}}>
+          <div className="nx-reqs-l">기한 연장 요청</div>
+          <div className="nx-dacts" style={{marginTop:8}}>
+            {EXT_TABS_ADMIN.map(tab=>(
+              <button key={tab.key} className={"nx-pillbtn"+(extPanel===tab.key?" on":"")} onClick={()=>handleExtTabClick(tab.key)} title={`연장요청 ${tab.label}`}>{tab.label}<b>{tab.count}</b></button>
+            ))}
+          </div>
+        </div>)}
+        <div className="nx-cap" style={{marginTop:24}}><div className="t">Checklist</div>
+          <p>항목을 눌러 고른 뒤 위쪽 도구로 기한·메모·이름을 바꿉니다.<br/>왼쪽 동그라미를 누르면 완료 표시가 바뀝니다.</p></div>
+      </div>
 
-    {/* ── HEADER ── */}
-    <div style={{background:"linear-gradient(135deg,#2563eb,#38bdf8)",padding:"16px 22px",color:"#fff"}}>
-      <div style={{maxWidth:960,margin:"0 auto"}}>
-
-        {/* Top bar: back | action icons */}
-        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:14,flexWrap:"wrap",gap:6}}>
-          <button onClick={onBack} style={{background:"rgba(255,255,255,.12)",border:"none",color:"#fff",padding:"5px 12px",borderRadius:7,fontSize:12,cursor:"pointer"}}>← 대시보드</button>
-
-          {/* Action icons (compact) */}
-          <div style={{display:"flex",gap:4,alignItems:"center",flexWrap:"wrap"}}>
-            {/* Ext req icons */}
-            {cntAllExt>0&&EXT_TABS_ADMIN.map(tab=>{
-              const isActive=extPanel===tab.key;
-              return(<button key={tab.key} onClick={()=>handleExtTabClick(tab.key)} title={`연장요청 ${tab.label}`}
-                style={{background:isActive?tab.activeBg:"rgba(255,255,255,.08)",border:`1.5px solid ${isActive?tab.color:"rgba(255,255,255,.15)"}`,
-                  borderRadius:8,padding:"4px 8px",cursor:"pointer",textAlign:"center",fontFamily:"inherit",transition:"all .15s",display:"flex",flexDirection:"column",alignItems:"center",minWidth:44}}>
-                <span style={{fontSize:14}}>{tab.icon}</span>
-                <span style={{fontSize:9,fontWeight:700,color:isActive?tab.color:"rgba(255,255,255,.6)"}}>{tab.label}</span>
-                <span style={{fontSize:12,fontWeight:800,color:isActive?tab.color:"#fff"}}>{tab.count}</span>
-              </button>);
+      {/* ── 오른쪽: 체크리스트 ── */}
+      <div>
+        {/* 기한 연장 요청 */}
+        {extPanel!==null&&(
+          <div className="nx-glass">
+            <div className="nx-ttl">
+              <div className="nx-k"><b>기한 연장 요청</b>{filteredExtReqs.length}건</div>
+              <button className="nx-pillbtn" onClick={()=>setExtPanel(null)}>✕ 닫기</button>
+            </div>
+            {filteredExtReqs.length===0&&<div className="nx-empty">해당 항목이 없습니다.</div>}
+            {filteredExtReqs.map(r=>{
+              const si={pending:["검토중","#F5A623"],approved:["승인됨","#27AE60"],rejected:["반려됨","#e5484d"]}[r.status];
+              return(<div key={r.id} className="nx-panel-row">
+                <Badge text={si[0]} color={si[1]}/>
+                <div style={{flex:1,minWidth:180}}>
+                  <div style={{fontWeight:700,fontSize:13,color:"#2a2d33",marginBottom:2}}>{r.itemLabel}</div>
+                  <div style={{fontSize:12,color:"#6b7a99"}}>{fmtD(r.currentDue)} → {fmtD(r.currentDue+r.requestDays)} ({r.requestDays}일 연장 요청)</div>
+                  <div style={{fontSize:12,color:"#66718c",marginTop:2,fontStyle:"italic"}}>사유: {r.reason}</div>
+                  <div style={{fontSize:11,color:"#bbb",marginTop:2}}>{fmtDT(r.createdAt)}{r.reviewedAt&&` · 검토: ${fmtDT(r.reviewedAt)}`}</div>
+                </div>
+                {r.status==="pending"&&(
+                  <div style={{display:"flex",gap:7}}>
+                    <button className="nx-btn p" onClick={()=>handleExtReq(r.id,"approved")}>승인</button>
+                    <button className="nx-btn d" onClick={()=>handleExtReq(r.id,"rejected")}>반려</button>
+                  </div>
+                )}
+              </div>);
             })}
-            <div style={{width:1,height:28,background:"rgba(255,255,255,.2)",margin:"0 2px"}}/>
-            <SBtn onClick={openBulkDue}     bg="rgba(255,255,255,.18)" hoverBg="rgba(255,255,255,.35)" color="#fff" style={{padding:"5px 9px",fontSize:11,borderRadius:7,border:"1px solid rgba(255,255,255,.3)"}}>📅 기한일괄</SBtn>
-            <SBtn onClick={()=>setAddCatModal(true)} bg="rgba(255,255,255,.18)" hoverBg="rgba(255,255,255,.35)" color="#fff" style={{padding:"5px 9px",fontSize:11,borderRadius:7,border:"1px solid rgba(255,255,255,.3)"}}>＋ 카테고리</SBtn>
-            {isCustomTpl&&<SBtn onClick={()=>setResetConfirm(true)} bg="rgba(255,255,255,.18)" hoverBg="rgba(255,255,255,.35)" color="#fff" style={{padding:"5px 9px",fontSize:11,borderRadius:7,border:"1px solid rgba(255,255,255,.3)"}}>↩️ 기본 명단으로</SBtn>}
           </div>
-        </div>
-
-        {/* Employee info row */}
-        <div style={{display:"flex",alignItems:"center",gap:16,flexWrap:"wrap"}}>
-          <ProgressRing pct={pct} size={66} stroke={6} color="#fff" textColor="#fff" trackColor="rgba(255,255,255,.3)"/>
-          <div>
-            <h2 style={{fontSize:19,fontWeight:800,margin:"0 0 4px",letterSpacing:"-.4px"}}>{emp.name} 상세 체크리스트</h2>
-            <div style={{color:"#a0b4d0",fontSize:12,marginBottom:7}}>{emp.department} · {emp.position} · 입사 {elapsed}일차 · {done}/{total} 완료</div>
-            <div style={{display:"flex",alignItems:"center",gap:7,flexWrap:"wrap"}}>
-              {editJoinDate?(
-                <>
-                  <input type="date" value={newJoinDate} onChange={e=>setNewJoinDate(e.target.value)}
-                    style={{padding:"4px 9px",borderRadius:7,border:"1.5px solid #2563eb",fontSize:12,outline:"none",background:"#fff",color:"#151c2e"}}/>
-                  <SBtn onClick={applyJoinDate} bg="#2563eb" color="#fff" style={{fontSize:11}}>저장</SBtn>
-                  <SBtn onClick={()=>{setEditJoinDate(false);setNewJoinDate(emp.joinDate);}} bg="rgba(255,255,255,.15)" color="#fff" style={{fontSize:11}}>취소</SBtn>
-                </>
-              ):(
-                <>
-                  <span style={{fontSize:12,color:"#c0d0e8"}}>입사일: {emp.joinDate}</span>
-                  <SBtn onClick={()=>setEditJoinDate(true)} bg="rgba(255,255,255,.15)" color="#fff" style={{fontSize:11}}>✏️ 입사일 변경</SBtn>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    {/* ── Extension Requests Panel ── */}
-    {extPanel!==null&&(
-      <div style={{background:"rgba(255,255,255,.85)",backdropFilter:"blur(8px)",borderBottom:"1.5px solid rgba(37,99,235,.15)"}}>
-        <div style={{maxWidth:960,margin:"0 auto",padding:"14px 22px"}}>
-          <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:12,flexWrap:"wrap",gap:8}}>
-            <div style={{display:"flex",gap:6,alignItems:"center",flexWrap:"wrap"}}>
-              <span style={{fontWeight:700,fontSize:13,color:"#9a7020"}}>📬 기한 연장 요청 현황</span>
-              {EXT_TABS_ADMIN.map(tab=>(
-                <button key={tab.key} onClick={()=>handleExtTabClick(tab.key)}
-                  style={{background:extPanel===tab.key?tab.color+"22":"#f4f7fb",color:extPanel===tab.key?tab.color:"#66718c",
-                    border:`1.5px solid ${extPanel===tab.key?tab.color+"60":"#e3e9f2"}`,borderRadius:99,
-                    padding:"3px 10px",fontSize:11,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>
-                  {tab.icon} {tab.label} ({tab.count})
-                </button>
-              ))}
-            </div>
-            <button onClick={()=>setExtPanel(null)} style={{background:"transparent",border:"none",color:"#66718c",fontSize:12,cursor:"pointer",fontFamily:"inherit",fontWeight:600}}>✕ 닫기</button>
-          </div>
-          {filteredExtReqs.length===0&&<div style={{fontSize:13,color:"#bbb",textAlign:"center",padding:"12px 0"}}>해당 항목이 없습니다.</div>}
-          {filteredExtReqs.map(r=>{
-            const si={pending:["⏳ 검토중","#F5A623"],approved:["✅ 승인됨","#27AE60"],rejected:["❌ 반려됨","#e5484d"]}[r.status];
-            return(<div key={r.id} style={{background:"#fff",borderRadius:12,padding:"13px 16px",marginBottom:8,boxShadow:"0 2px 8px rgba(0,0,0,.05)",display:"flex",alignItems:"flex-start",gap:12,flexWrap:"wrap"}}>
-              <Badge text={si[0]} color={si[1]}/>
-              <div style={{flex:1,minWidth:180}}>
-                <div style={{fontWeight:700,fontSize:13,color:"#151c2e",marginBottom:2}}>{r.itemLabel}</div>
-                <div style={{fontSize:12,color:"#6b7a99"}}>{fmtD(r.currentDue)} → {fmtD(r.currentDue+r.requestDays)} ({r.requestDays}일 연장 요청)</div>
-                <div style={{fontSize:12,color:"#66718c",marginTop:2,fontStyle:"italic"}}>사유: {r.reason}</div>
-                <div style={{fontSize:11,color:"#bbb",marginTop:2}}>{fmtDT(r.createdAt)}{r.reviewedAt&&` · 검토: ${fmtDT(r.reviewedAt)}`}</div>
-              </div>
-              {r.status==="pending"&&(
-                <div style={{display:"flex",gap:7}}>
-                  <SBtn onClick={()=>handleExtReq(r.id,"approved")} bg="#e8f5e9" color="#27AE60" style={{padding:"5px 12px",fontSize:12}}>✅ 승인</SBtn>
-                  <SBtn onClick={()=>handleExtReq(r.id,"rejected")} bg="#fff0f0" color="#e5484d" style={{padding:"5px 12px",fontSize:12}}>❌ 반려</SBtn>
-                </div>
-              )}
-            </div>);
-          })}
-        </div>
-      </div>
-    )}
-
-    {/* ── STICKY TOOLBAR ── */}
-    <div style={{position:"sticky",top:0,zIndex:100,background:"rgba(255,255,255,.92)",backdropFilter:"blur(8px)",borderBottom:"1.5px solid rgba(37,99,235,.15)",boxShadow:"0 2px 12px rgba(37,99,235,.1)"}}>
-      <div style={{maxWidth:960,margin:"0 auto",padding:"6px 14px",display:"flex",alignItems:"center",gap:4,flexWrap:"wrap"}}>
-        <div style={{fontSize:11,color:"#66718c",fontWeight:600,marginRight:6,borderRight:"1.5px solid #e8ecf0",paddingRight:10,flex:1,minWidth:120}}>
-          {selectedItem?<span style={{color:"#2563eb"}}>✅ <strong>{selectedItem.label.slice(0,26)}{selectedItem.label.length>26?"…":""}</strong> 선택됨</span>
-            :<span>항목을 클릭하여 선택 후 아이콘을 눌러 기능을 수행하세요</span>}
-        </div>
-        <IBtn icon="📅" label="기한" onClick={openItemDueModal} active={toolbarActive&&itemDueModal} disabled={!toolbarActive} color="#9B59B6"/>
-        <IBtn icon="💬" label="메모" onClick={openNoteFromToolbar} disabled={!toolbarActive} color="#F5A623"/>
-        <IBtn icon="✏️" label="이름수정" onClick={()=>{if(!selectedItem){toast("항목을 먼저 선택해주세요.","warning");return;} setEditItemId(selectedItem.itemId); setEditItemVal(selectedItem.label);}} disabled={!toolbarActive} color="#2563eb"/>
-        <IBtn icon="🗑" label="삭제" onClick={deleteFromToolbar} disabled={!toolbarActive} color="#e5484d"/>
-        {selectedItem&&itemOverrides[selectedItem.itemId]!==undefined&&(
-          <SBtn onClick={()=>clearItemDue(selectedItem.itemId)} bg="#f3eeff" color="#9B59B6" style={{fontSize:10,marginLeft:4}}>↩️ 기한초기화</SBtn>
         )}
-        {selectedItem&&(<SBtn onClick={()=>setSelectedItem(null)} bg="#f0f4fa" color="#66718c" style={{fontSize:10,marginLeft:"auto"}}>✕ 선택해제</SBtn>)}
-      </div>
-    </div>
 
-    {/* ── BODY ── */}
-    <div style={{maxWidth:960,margin:"0 auto",padding:"22px 14px"}}>
-      {isCustomTpl&&(
-        <div style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap",background:"#fffbf0",
-          border:"1px solid #F5A62340",borderRadius:12,padding:"10px 14px",marginBottom:16}}>
-          <span style={{fontSize:12,color:"#8a6d1f",fontWeight:600,flex:1,minWidth:200,lineHeight:1.6}}>
-            이 명단은 <strong>{emp.name}</strong> 님에게만 적용되는 개인 명단입니다. 다른 분들 명단은 그대로입니다.
-          </span>
-          <SBtn onClick={()=>setResetConfirm(true)} bg="#fff3cc" color="#c07800" style={{fontSize:11}}>↩️ 기본 명단으로 되돌리기</SBtn>
-        </div>
-      )}
-      {tpl.map(cat=>{
-        const catDone=cat.items.filter(i=>checks[i.id]).length;
-        const overCount=cat.items.filter(i=>!checks[i.id]&&isOverdue(emp.joinDate,getEffDue(i.id,cat.dueDays,itemOverrides),false)).length;
-        return(<div key={cat.id} style={{background:"#fff",borderRadius:16,marginBottom:20,overflow:"hidden",boxShadow:"0 4px 20px rgba(37,99,235,.1)"}}>
-          <div style={{padding:"12px 16px",background:"linear-gradient(135deg,#eef4ff,#eef0ff)",borderBottom:"1px solid rgba(37,99,235,.12)"}}>
-            <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:8}}>
-              <div style={{display:"flex",alignItems:"center",gap:9,flex:1,minWidth:200,flexWrap:"wrap"}}>
-                <div style={{width:4,height:20,background:cat.color,borderRadius:2,flexShrink:0}}/>
-                {editCatId===cat.id?(
-                  <div style={{display:"flex",gap:5,alignItems:"center"}}>
-                    <input value={editCatVal} onChange={e=>setEditCatVal(e.target.value)}
-                      style={{padding:"3px 9px",borderRadius:7,border:"1.5px solid #2563eb",fontSize:14,fontWeight:700,outline:"none",width:170}}/>
-                    <SBtn onClick={applyRenameCat} bg="#2563eb" color="#fff">저장</SBtn>
-                    <SBtn onClick={()=>setEditCatId(null)} bg="#f0f4fa" color="#66718c">취소</SBtn>
-                  </div>
-                ):(
-                  <div style={{display:"flex",alignItems:"center",gap:6}}>
-                    <span style={{fontWeight:700,fontSize:15,color:"#151c2e"}}>{cat.category}</span>
-                    <SBtn onClick={()=>{setEditCatId(cat.id);setEditCatVal(cat.category);}} bg="#f0f4fa" color="#66718c" style={{fontSize:10}}>✏️</SBtn>
-                  </div>
-                )}
-                {catDueEdit?.catId===cat.id?(
-                  <div style={{display:"flex",gap:5,alignItems:"center"}}>
-                    <span style={{fontSize:12,color:"#66718c"}}>{parseInt(catDueEdit.val)<0?"D":"D+"}</span>
-                    <input type="number" value={catDueEdit.val} onChange={e=>setCatDueEdit(p=>({...p,val:e.target.value}))}
-                      style={{width:68,padding:"3px 7px",borderRadius:6,border:"1.5px solid #F5A623",fontSize:12,outline:"none"}}/>
-                    <SBtn onClick={applyCatDue} bg="#F5A623" color="#fff">저장</SBtn>
-                    <SBtn onClick={()=>setCatDueEdit(null)} bg="#f0f4fa" color="#66718c">취소</SBtn>
-                  </div>
-                ):(
-                  <div style={{display:"flex",alignItems:"center",gap:5}}>
-                    <Badge text={cat.dueDays < 0 ? `D${cat.dueDays}` : `D+${cat.dueDays}`} color={cat.color}/>
-                    <SBtn onClick={()=>setCatDueEdit({catId:cat.id,val:String(cat.dueDays)})} bg="#f0f4fa" color="#66718c" style={{fontSize:10}}>✏️ 기한</SBtn>
-                  </div>
-                )}
-              </div>
-              <div style={{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}}>
-                {overCount>0&&<Badge text={`기한초과 ${overCount}개`} color="#e5484d"/>}
-                <span style={{fontSize:13,color:"#6b7a99",fontWeight:600}}>{catDone}/{cat.items.length}</span>
-                <SBtn onClick={()=>setAddItemCatId(cat.id)} bg="#e8f5e9" color="#27AE60">＋ 항목추가</SBtn>
-                <SBtn onClick={()=>confirmDeleteCat(cat.id,cat.category)} bg="#fff0f0" color="#e5484d">🗑 카테고리삭제</SBtn>
-              </div>
-            </div>
+        {/* 도구줄 (항목을 고르면 쓸 수 있다) */}
+        <div className="nx-toolbar">
+          <div style={{fontSize:12,color:"#8a919e",fontWeight:600,marginRight:6,flex:1,minWidth:140}}>
+            {selectedItem?<span style={{color:"#2b8cff"}}><strong>{selectedItem.label.slice(0,26)}{selectedItem.label.length>26?"…":""}</strong> 선택됨</span>
+              :<span>항목을 클릭하여 선택 후 아이콘을 눌러 기능을 수행하세요</span>}
           </div>
+          <IBtn icon="📅" label="기한" onClick={openItemDueModal} active={toolbarActive&&itemDueModal} disabled={!toolbarActive} color="#9B59B6"/>
+          <IBtn icon="💬" label="메모" onClick={openNoteFromToolbar} disabled={!toolbarActive} color="#F5A623"/>
+          <IBtn icon="✏️" label="이름수정" onClick={()=>{if(!selectedItem){toast("항목을 먼저 선택해주세요.","warning");return;} setEditItemId(selectedItem.itemId); setEditItemVal(selectedItem.label);}} disabled={!toolbarActive} color="#2b8cff"/>
+          <IBtn icon="🗑" label="삭제" onClick={deleteFromToolbar} disabled={!toolbarActive} color="#e5484d"/>
+          {selectedItem&&itemOverrides[selectedItem.itemId]!==undefined&&(
+            <SBtn onClick={()=>clearItemDue(selectedItem.itemId)} bg="#f3eeff" color="#9B59B6" style={{fontSize:10,marginLeft:4}}>↩️ 기한초기화</SBtn>
+          )}
+          {selectedItem&&(<SBtn onClick={()=>setSelectedItem(null)} bg="#eef0f3" color="#66718c" style={{fontSize:10,marginLeft:4}}>✕ 선택해제</SBtn>)}
+        </div>
 
-          {cat.items.length===0&&<div style={{padding:"18px",textAlign:"center",color:"#c0cce0",fontSize:13}}>항목이 없습니다.</div>}
-          {cat.items.map(item=>{
-            const done=!!checks[item.id];
-            const effDue=getEffDue(item.id,cat.dueDays,itemOverrides);
-            const over=isOverdue(emp.joinDate,effDue,done);
-            const hasOv=itemOverrides[item.id]!==undefined;
-            const note=notes[item.id];
-            const isSelected=selectedItem?.itemId===item.id;
-            const pendingExt=extReqs.find(r=>r.itemId===item.id&&r.status==="pending");
-            return(<div key={item.id}>
-              <div onClick={()=>setSelectedItem(isSelected?null:{itemId:item.id,catId:cat.id,label:item.label,catDueDays:cat.dueDays})}
-                style={{display:"flex",alignItems:"center",gap:9,flexWrap:"wrap",padding:"10px 16px",
-                  background:isSelected?"#f0f5ff":done?"#f6fff9":over?"#fff8f8":"#fff",
-                  borderBottom:note?"none":"1px solid #f4f7fa",
-                  outline:isSelected?"2px solid #2563eb":"none",outlineOffset:"-2px",
-                  cursor:"pointer",transition:"background .15s"}}>
-                <div onClick={e=>{e.stopPropagation();adminToggle(item.id);}} title="관리자 체크/해제"
-                  style={{width:22,height:22,borderRadius:6,flexShrink:0,cursor:"pointer",
-                    border:`2px solid ${done?"#27AE60":over?"#e5484d":"#cdd8e8"}`,
-                    background:done?"#27AE60":"transparent",display:"flex",alignItems:"center",justifyContent:"center",transition:"all .2s",
-                    boxShadow:done?"0 0 0 3px rgba(39,174,96,.15)":"none"}}>
-                  {done&&<span style={{color:"#fff",fontSize:12,fontWeight:700}}>✓</span>}
-                </div>
-                {editItemId===item.id?(
-                  <div style={{flex:1,display:"flex",gap:5,alignItems:"center"}} onClick={e=>e.stopPropagation()}>
-                    <input value={editItemVal} onChange={e=>setEditItemVal(e.target.value)} autoFocus
-                      onKeyDown={e=>e.key==="Enter"&&applyEditItemLabel(cat.id)}
-                      style={{flex:1,padding:"3px 9px",borderRadius:6,border:"1.5px solid #2563eb",fontSize:13,outline:"none"}}/>
-                    <SBtn onClick={()=>applyEditItemLabel(cat.id)} bg="#2563eb" color="#fff" style={{fontSize:11}}>저장</SBtn>
-                    <SBtn onClick={()=>setEditItemId(null)} bg="#f0f4fa" color="#66718c" style={{fontSize:11}}>취소</SBtn>
-                  </div>
-                ):(
-                  <span style={{fontSize:14,color:done?"#6b8c7a":"#151c2e",textDecoration:done?"line-through":"none",flex:"1 1 120px"}}>{item.label}</span>
-                )}
-                {hasOv&&<Badge text={`${fmtD(effDue)} (개별)`} color="#9B59B6"/>}
-                {over&&!done&&<Badge text="기한초과" color="#e5484d"/>}
-                {pendingExt&&<Badge text="연장요청" color="#F5A623"/>}
-                {note&&<span title="메모 있음" style={{fontSize:14}}>💬</span>}
-                {isSelected&&<span style={{fontSize:10,color:"#2563eb",fontWeight:700}}>선택됨</span>}
-                <AttachBtn itemId={item.id} empId={emp.id} prefix="on"/>
-                <SBtn onClick={e=>{e.stopPropagation();confirmDeleteItem(cat.id,item.id,item.label);}}
-                  bg="#f0f4fa" color="#8a94ab" style={{fontSize:11,padding:"5px 9px",marginLeft:6,minWidth:32}}
-                  title={`${emp.name} 님 명단에서만 이 항목 빼기 (되살릴 수 있습니다)`}>🗑</SBtn>
-              </div>
-              {note&&(
-                <div style={{padding:"6px 16px 9px 47px",background:done?"#f6fff9":over?"#fff8f8":"#fff",borderBottom:"1px solid #f4f7fa"}}>
-                  <div style={{background:"#fffbf0",border:"1px solid #F5A62330",borderRadius:8,padding:"8px 12px"}}>
-                    <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:3}}>
-                      <span style={{fontSize:11,fontWeight:700,color:"#F5A623"}}>💬 인사팀 메모</span>
-                      <div style={{display:"flex",gap:5,alignItems:"center"}}>
-                        <span style={{fontSize:10,color:"#bbb"}}>{fmtDT(note.updatedAt)}</span>
-                        <SBtn onClick={()=>{setNoteModal({itemId:item.id,label:item.label});setNoteText(note.text);}} bg="#fff3cc" color="#c07800" style={{fontSize:10,padding:"2px 6px"}}>수정</SBtn>
-                        <SBtn onClick={()=>deleteNote(item.id)} bg="#fff0f0" color="#cc8888" style={{fontSize:10,padding:"2px 6px"}}>삭제</SBtn>
-                      </div>
+        <div className="nx-glass">
+          <div className="nx-ttl">
+            <div className="nx-k"><b>체크리스트</b>{total}개 항목</div>
+            <button className="nx-plus" onClick={()=>setAddCatModal(true)}><i>+</i>카테고리 추가</button>
+          </div>
+          {isCustomTpl&&(
+            <div className="nx-notice">
+              <span style={{fontSize:12,color:"#8a6d1f",fontWeight:600,flex:1,minWidth:200,lineHeight:1.6}}>
+                이 명단은 <strong>{emp.name}</strong> 님에게만 적용되는 개인 명단입니다. 다른 분들 명단은 그대로입니다.
+              </span>
+              <SBtn onClick={()=>setResetConfirm(true)} bg="#fff3cc" color="#c07800" style={{fontSize:11}}>↩️ 기본 명단으로 되돌리기</SBtn>
+            </div>
+          )}
+          {tpl.length===0&&<div className="nx-empty">카테고리가 없습니다.</div>}
+          {tpl.map((cat,ci)=>{
+            const catDone=cat.items.filter(i=>checks[i.id]).length;
+            const overCount=cat.items.filter(i=>!checks[i.id]&&isOverdue(emp.joinDate,getEffDue(i.id,cat.dueDays,itemOverrides),false)).length;
+            return(<div key={cat.id}>
+              <div className={"nx-cathead"+(ci===0?" first":"")}>
+                <div style={{display:"flex",alignItems:"center",gap:9,flex:1,minWidth:200,flexWrap:"wrap"}}>
+                  <div style={{width:4,height:20,background:cat.color,borderRadius:2,flexShrink:0}}/>
+                  {editCatId===cat.id?(
+                    <div style={{display:"flex",gap:5,alignItems:"center"}}>
+                      <input value={editCatVal} onChange={e=>setEditCatVal(e.target.value)}
+                        style={{padding:"4px 12px",borderRadius:99,border:"1.5px solid #2b8cff",fontSize:14,fontWeight:700,outline:"none",width:170}}/>
+                      <SBtn onClick={applyRenameCat} bg="#2b8cff" color="#fff">저장</SBtn>
+                      <SBtn onClick={()=>setEditCatId(null)} bg="#eef0f3" color="#66718c">취소</SBtn>
                     </div>
-                    <div style={{fontSize:13,color:"#5a4a20",lineHeight:1.6,whiteSpace:"pre-wrap"}}>{note.text}</div>
-                  </div>
+                  ):(
+                    <div style={{display:"flex",alignItems:"center",gap:6}}>
+                      <span style={{fontWeight:800,fontSize:15,color:"#2a2d33"}}>{cat.category}</span>
+                      <SBtn onClick={()=>{setEditCatId(cat.id);setEditCatVal(cat.category);}} bg="#eef0f3" color="#66718c" style={{fontSize:10}}>✏️</SBtn>
+                    </div>
+                  )}
+                  {catDueEdit?.catId===cat.id?(
+                    <div style={{display:"flex",gap:5,alignItems:"center"}}>
+                      <span style={{fontSize:12,color:"#66718c"}}>{parseInt(catDueEdit.val)<0?"D":"D+"}</span>
+                      <input type="number" value={catDueEdit.val} onChange={e=>setCatDueEdit(p=>({...p,val:e.target.value}))}
+                        style={{width:68,padding:"4px 10px",borderRadius:99,border:"1.5px solid #F5A623",fontSize:12,outline:"none"}}/>
+                      <SBtn onClick={applyCatDue} bg="#F5A623" color="#fff">저장</SBtn>
+                      <SBtn onClick={()=>setCatDueEdit(null)} bg="#eef0f3" color="#66718c">취소</SBtn>
+                    </div>
+                  ):(
+                    <div style={{display:"flex",alignItems:"center",gap:5}}>
+                      <Badge text={cat.dueDays < 0 ? `D${cat.dueDays}` : `D+${cat.dueDays}`} color={cat.color}/>
+                      <SBtn onClick={()=>setCatDueEdit({catId:cat.id,val:String(cat.dueDays)})} bg="#eef0f3" color="#66718c" style={{fontSize:10}}>✏️ 기한</SBtn>
+                    </div>
+                  )}
                 </div>
-              )}
+                <div style={{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}}>
+                  {overCount>0&&<Badge text={`기한초과 ${overCount}개`} color="#e5484d"/>}
+                  <span style={{fontSize:13,color:"#6b7a99",fontWeight:700}}>{catDone}/{cat.items.length}</span>
+                  <SBtn onClick={()=>setAddItemCatId(cat.id)} bg="#eaf2ff" color="#1f6fe0">＋ 항목추가</SBtn>
+                  <SBtn onClick={()=>confirmDeleteCat(cat.id,cat.category)} bg="#eef0f3" color="#7b8494">카테고리삭제</SBtn>
+                </div>
+              </div>
+
+              {cat.items.length===0&&<div style={{padding:"14px",textAlign:"center",color:"#b9bfc9",fontSize:13}}>항목이 없습니다.</div>}
+              {cat.items.map(item=>{
+                const done=!!checks[item.id];
+                const effDue=getEffDue(item.id,cat.dueDays,itemOverrides);
+                const over=isOverdue(emp.joinDate,effDue,done);
+                const hasOv=itemOverrides[item.id]!==undefined;
+                const note=notes[item.id];
+                const isSelected=selectedItem?.itemId===item.id;
+                const pendingExt=extReqs.find(r=>r.itemId===item.id&&r.status==="pending");
+                return(<div key={item.id}>
+                  <div className={"nx-item"+(done?" done":"")+(isSelected?" sel":"")+(over&&!done?" over":"")}
+                    onClick={()=>setSelectedItem(isSelected?null:{itemId:item.id,catId:cat.id,label:item.label,catDueDays:cat.dueDays})}>
+                    <span className="nx-ck" onClick={e=>{e.stopPropagation();adminToggle(item.id);}} title="관리자 체크/해제"/>
+                    {editItemId===item.id?(
+                      <div style={{flex:1,display:"flex",gap:5,alignItems:"center"}} onClick={e=>e.stopPropagation()}>
+                        <input value={editItemVal} onChange={e=>setEditItemVal(e.target.value)} autoFocus
+                          onKeyDown={e=>e.key==="Enter"&&applyEditItemLabel(cat.id)}
+                          style={{flex:1,padding:"5px 12px",borderRadius:99,border:"1.5px solid #2b8cff",fontSize:13,outline:"none"}}/>
+                        <SBtn onClick={()=>applyEditItemLabel(cat.id)} bg="#2b8cff" color="#fff" style={{fontSize:11}}>저장</SBtn>
+                        <SBtn onClick={()=>setEditItemId(null)} bg="#eef0f3" color="#66718c" style={{fontSize:11}}>취소</SBtn>
+                      </div>
+                    ):(
+                      <span className="tx">{item.label}</span>
+                    )}
+                    {hasOv&&<Badge text={`${fmtD(effDue)} (개별)`} color="#9B59B6"/>}
+                    {over&&!done&&<Badge text="기한초과" color="#e5484d"/>}
+                    {pendingExt&&<Badge text="연장요청" color="#F5A623"/>}
+                    {note&&<span title="메모 있음" style={{fontSize:14}}>💬</span>}
+                    {isSelected&&<span style={{fontSize:10,color:"#2b8cff",fontWeight:700}}>선택됨</span>}
+                    <AttachBtn itemId={item.id} empId={emp.id} prefix="on"/>
+                    <SBtn onClick={e=>{e.stopPropagation();confirmDeleteItem(cat.id,item.id,item.label);}}
+                      bg="#eef0f3" color="#8a94ab" style={{fontSize:11,padding:"5px 9px",marginLeft:6,minWidth:32}}
+                      title={`${emp.name} 님 명단에서만 이 항목 빼기 (되살릴 수 있습니다)`}>🗑</SBtn>
+                  </div>
+                  {note&&(
+                    <div className="nx-note">
+                      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:3}}>
+                        <span style={{fontSize:11,fontWeight:700,color:"#F5A623"}}>💬 인사팀 메모</span>
+                        <div style={{display:"flex",gap:5,alignItems:"center"}}>
+                          <span style={{fontSize:10,color:"#bbb"}}>{fmtDT(note.updatedAt)}</span>
+                          <SBtn onClick={()=>{setNoteModal({itemId:item.id,label:item.label});setNoteText(note.text);}} bg="#fff3cc" color="#c07800" style={{fontSize:10,padding:"2px 8px"}}>수정</SBtn>
+                          <SBtn onClick={()=>deleteNote(item.id)} bg="#fff0f0" color="#cc8888" style={{fontSize:10,padding:"2px 8px"}}>삭제</SBtn>
+                        </div>
+                      </div>
+                      <div style={{fontSize:13,color:"#5a4a20",lineHeight:1.6,whiteSpace:"pre-wrap"}}>{note.text}</div>
+                    </div>
+                  )}
+                </div>);
+              })}
             </div>);
           })}
-        </div>);
-      })}
-      {trash.length>0&&(
-        <div style={{background:"#fff",borderRadius:16,padding:"14px 16px",marginBottom:20,
-          boxShadow:"0 2px 10px rgba(30,50,120,.06)"}}>
-          <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",marginBottom:4}}>
-            <span style={{fontSize:13,fontWeight:700,color:"#151c2e"}}>🗂 {emp.name} 님 명단에서 뺀 항목 {trash.length}개</span>
-            <span style={{fontSize:11,color:"#8a94ab",flex:"1 1 160px"}}>되살리면 체크·메모·첨부도 그대로 돌아옵니다</span>
-          </div>
-          {trash.map((t,i)=>(
-            <div key={(t.node?.id||"")+"_"+i} style={{display:"flex",alignItems:"center",gap:9,
-              flexWrap:"wrap",padding:"8px 2px",borderTop:"1px solid #f4f7fa"}}>
-              <span style={{fontSize:13,color:"#66718c",flex:"1 1 140px"}}>{t.node?.label}</span>
-              <Badge text={t.catName} color="#8a94ab"/>
-              <SBtn onClick={()=>restoreTrash(t)} bg="#e8f5e9" color="#27AE60" style={{fontSize:11}}>되살리기</SBtn>
-            </div>
-          ))}
         </div>
-      )}
+
+        {trash.length>0&&(
+          <div className="nx-glass">
+            <div className="nx-ttl" style={{minHeight:0}}>
+              <div className="nx-k"><b>뺀 항목</b>{trash.length}개 · 되살리면 체크·메모·첨부도 그대로 돌아옵니다</div>
+            </div>
+            {trash.map((t,i)=>(
+              <div key={(t.node?.id||"")+"_"+i} className="nx-panel-row" style={{alignItems:"center"}}>
+                <span style={{fontSize:13.5,color:"#4a4f58",flex:"1 1 140px"}}>{t.node?.label}</span>
+                <Badge text={t.catName} color="#8a94ab"/>
+                <button className="nx-btn e" onClick={()=>restoreTrash(t)}>되살리기</button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
-    
 
     {/* ── MODALS ── */}
     {deleteConfirm&&<ConfirmDialog onYes={executeDelete} onNo={()=>setDeleteConfirm(null)} yesLabel="삭제" noLabel="취소"
@@ -1257,7 +1444,7 @@ const filteredExtReqs=extReqs.slice().reverse().filter(r=>{
     {/* Bulk Due — applies ONLY to this employee via item-level overrides */}
     {bulkDueModal&&(
       <Modal title={`📅 제출기한 일괄 변경 — ${emp.name}`} onClose={()=>setBulkDueModal(false)} width={500}>
-        <div style={{background:"#f0f8ff",border:"1px solid #2563eb20",borderRadius:8,padding:"9px 13px",fontSize:12,color:"#2563eb",marginBottom:14}}>
+        <div style={{background:"#f0f8ff",border:"1px solid #2b8cff20",borderRadius:8,padding:"9px 13px",fontSize:12,color:"#2b8cff",marginBottom:14}}>
           ℹ️ 이 변경은 <strong>{emp.name}</strong> 에게만 적용됩니다. (항목별 개별 기한으로 저장)
         </div>
         <div style={{display:"flex",gap:0,marginBottom:18,borderRadius:10,overflow:"hidden",border:"1.5px solid #e3e9f2"}}>
@@ -1439,176 +1626,141 @@ function OffboardingDetail({employee, checks:initChecks, tpl:initTpl, onBack, is
   ];
   const filteredReqs=extReqs.slice().reverse().filter(r=>extPanel==="all"||r.status===extPanel);
 
-  return(<div style={{minHeight:"100vh",background:"radial-gradient(1000px 480px at 85% -10%,#d5e8ff 0%,transparent 60%),radial-gradient(900px 420px at -10% 0%,#dbf1ff 0%,transparent 55%),#f2f5fb",fontFamily:"'Pretendard',sans-serif"}}>
-    {/* HEADER */}
-    <div style={{background:"linear-gradient(135deg,#2563eb,#38bdf8)",padding:"24px 28px",color:"#fff"}}>
-      <div style={{maxWidth:780,margin:"0 auto"}}>
-        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:16,flexWrap:"wrap",gap:8}}>
-          <button onClick={onBack}
-            onMouseEnter={e=>e.currentTarget.style.background="rgba(255,255,255,.25)"}
-            onMouseLeave={e=>e.currentTarget.style.background="rgba(255,255,255,.12)"}
-            style={{background:"rgba(255,255,255,.12)",border:"none",color:"#fff",padding:"6px 14px",borderRadius:8,fontSize:13,cursor:"pointer",transition:"background .15s"}}>← 돌아가기</button>
-          <SBtn onClick={()=>setAddItemModal(true)} bg="rgba(255,255,255,.18)" hoverBg="rgba(255,255,255,.35)" color="#fff" style={{padding:"5px 12px",fontSize:12,borderRadius:7,border:"1px solid rgba(255,255,255,.3)"}}>＋ 항목추가</SBtn>
+  return(<div>
+    <div className="nx-detail">
+      {/* ── 왼쪽: 사람 정보 ── */}
+      <div>
+        <button className="nx-back" onClick={onBack}>{isAdmin?"← 퇴사자 현황":"← 돌아가기"}</button>
+        <div><span className="nx-chip">Offboarding · {employee.empId||"-"}</span></div>
+        <h1 className="nx-h1">{employee.name}</h1>
+        <div className="nx-ring">
+          <ProgressRing pct={pct} size={104} stroke={9} color={pct===100?"#22b07d":"#2b8cff"} textColor="#2a2d33" trackColor="#e3e8ef"/>
+          <div><div className="a">{done} / {total} 항목 완료</div><div className="b">퇴사일 기준 {fmtD(elapsed)}</div></div>
         </div>
-        <div style={{display:"flex",alignItems:"flex-start",gap:18,flexWrap:"wrap"}}>
-          <ProgressRing pct={pct} size={78} stroke={7} color="#fff" textColor="#fff" trackColor="rgba(255,255,255,.3)"/>
-          <div style={{flex:1,minWidth:200}}>
-            <div style={{fontSize:11,fontWeight:700,letterSpacing:".8px",color:"rgba(255,255,255,.65)",marginBottom:4}}>퇴사 처리 진행률</div>
-            <h2 style={{fontSize:22,fontWeight:800,margin:"0 0 4px",letterSpacing:"-.4px"}}>{employee.name}님 퇴사 체크리스트</h2>
-            <div style={{fontSize:13,color:"rgba(255,255,255,.75)"}}>{employee.department} · {employee.position} · 퇴사일 {employee.leaveDate} · {fmtD(elapsed)} · {done}/{total} 완료</div>
+        <div className="nx-meta">
+          <div><span className="k">부서</span><b>{employee.department}</b></div>
+          <div><span className="k">직급</span><b>{employee.position}</b></div>
+          <div><span className="k">퇴사일</span><b>{employee.leaveDate}</b></div>
+        </div>
+        {!isAdmin&&cntAll>0&&(<div style={{marginTop:18}}>
+          <div className="nx-reqs-l">기한 연장 요청 현황</div>
+          <div className="nx-dacts" style={{marginTop:8}}>
+            {EXT_TABS.map(tab=>(
+              <button key={tab.key} className={"nx-pillbtn"+(extPanel===tab.key?" on":"")} onClick={()=>setExtPanel(p=>p===tab.key?null:tab.key)} title={`${tab.label} (${tab.count}건)`}>{tab.label}<b>{tab.count}</b></button>
+            ))}
           </div>
-          {!isAdmin&&cntAll>0&&(
-            <div style={{display:"flex",flexDirection:"column",gap:6,alignItems:"flex-end"}}>
-              <div style={{fontSize:10,color:"rgba(255,255,255,.45)",letterSpacing:".5px",fontWeight:600}}>기한 연장 요청 현황</div>
-              <div style={{display:"flex",gap:6}}>
-                {EXT_TABS.map(tab=>{
-                  const isActive=extPanel===tab.key;
-                  return(<button key={tab.key} onClick={()=>setExtPanel(p=>p===tab.key?null:tab.key)}
-                    title={`${tab.label} (${tab.count}건)`}
-                    onMouseEnter={e=>{if(!isActive)e.currentTarget.style.background="rgba(255,255,255,.18)";}}
-                    onMouseLeave={e=>{if(!isActive)e.currentTarget.style.background="rgba(255,255,255,.08)";}}
-                    style={{background:isActive?tab.activeBg:"rgba(255,255,255,.08)",border:`1.5px solid ${isActive?tab.color:"rgba(255,255,255,.18)"}`,
-                      borderRadius:12,padding:"8px 12px",cursor:"pointer",textAlign:"center",minWidth:60,transition:"all .18s",fontFamily:"inherit"}}>
-                    <div style={{fontSize:20}}>{tab.icon}</div>
-                    <div style={{fontSize:10,fontWeight:700,color:isActive?tab.color:"rgba(255,255,255,.65)",marginTop:2}}>{tab.label}</div>
-                    <div style={{fontSize:15,fontWeight:800,color:isActive?tab.color:"#fff",marginTop:1}}>{tab.count}</div>
-                  </button>);
-                })}
-              </div>
-            </div>
-          )}
-        </div>
+        </div>)}
+        <div className="nx-cap" style={{marginTop:24}}><div className="t">Checklist</div>
+          <p>항목을 누르면 완료 표시가 바뀝니다.<br/>기한·메모·첨부는 각 줄 오른쪽에서 관리합니다.</p></div>
       </div>
-    </div>
 
-    {/* EXTENSION PANEL */}
-    {!isAdmin&&extPanel!==null&&cntAll>0&&(
-      <div style={{background:"rgba(255,255,255,.85)",backdropFilter:"blur(8px)",borderBottom:"1.5px solid rgba(37,99,235,.15)"}}>
-        <div style={{maxWidth:780,margin:"0 auto",padding:"14px 22px"}}>
-          <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:10,flexWrap:"wrap",gap:8}}>
-            <div style={{display:"flex",gap:6,alignItems:"center",flexWrap:"wrap"}}>
-              <span style={{fontWeight:700,fontSize:13,color:"#9a7020"}}>📬 기한 연장 요청</span>
-              {EXT_TABS.map(tab=>(
-                <button key={tab.key} onClick={()=>setExtPanel(p=>p===tab.key?null:tab.key)}
-                  style={{background:extPanel===tab.key?tab.color+"22":"#f4f7fb",color:extPanel===tab.key?tab.color:"#66718c",
-                    border:`1.5px solid ${extPanel===tab.key?tab.color+"60":"#e3e9f2"}`,borderRadius:99,
-                    padding:"3px 10px",fontSize:11,fontWeight:700,cursor:"pointer",fontFamily:"inherit",transition:"all .15s"}}>
-                  {tab.icon} {tab.label} ({tab.count})
-                </button>
-              ))}
+      {/* ── 오른쪽: 체크리스트 ── */}
+      <div>
+        {!isAdmin&&extPanel!==null&&cntAll>0&&(
+          <div className="nx-glass">
+            <div className="nx-ttl">
+              <div className="nx-k"><b>기한 연장 요청</b>{filteredReqs.length}건</div>
+              <button className="nx-pillbtn" onClick={()=>setExtPanel(null)}>✕ 닫기</button>
             </div>
-            <button onClick={()=>setExtPanel(null)} style={{background:"transparent",border:"none",color:"#66718c",fontSize:12,cursor:"pointer",fontFamily:"inherit",fontWeight:600}}>✕ 닫기</button>
+            {filteredReqs.length===0&&<div className="nx-empty">해당 항목이 없습니다.</div>}
+            {filteredReqs.map(r=>{
+              const si={pending:["검토중","#F5A623"],approved:["승인됨","#27AE60"],rejected:["반려됨","#e5484d"]}[r.status];
+              return(<div key={r.id} className="nx-panel-row" style={{display:"block"}}>
+                <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
+                  <Badge text={si[0]} color={si[1]}/>
+                  <span style={{fontWeight:700,fontSize:13,color:"#2a2d33",flex:1}}>{r.itemLabel}</span>
+                  {r.status==="approved"&&<Badge text={`${fmtD(r.currentDue+r.requestDays)} (연장 확정)`} color="#27AE60"/>}
+                </div>
+                <div style={{fontSize:12,color:"#66718c",marginTop:5}}>{fmtD(r.currentDue)} → {fmtD(r.currentDue+r.requestDays)} ({r.requestDays}일 연장)</div>
+                <div style={{fontSize:12,color:"#6b7a99",marginTop:2,fontStyle:"italic"}}>사유: {r.reason}</div>
+                {r.status==="rejected"&&r.rejectReason&&<div style={{fontSize:12,color:"#e5484d",marginTop:4,background:"#fff0f0",borderRadius:12,padding:"5px 11px"}}>💬 반려 사유: {r.rejectReason}</div>}
+                <div style={{fontSize:11,color:"#bbb",marginTop:3}}>{fmtDT(r.createdAt)}</div>
+              </div>);
+            })}
           </div>
-          {filteredReqs.length===0&&<div style={{fontSize:13,color:"#bbb",textAlign:"center",padding:"10px 0"}}>해당 항목이 없습니다.</div>}
-          {filteredReqs.map(r=>{
-            const si={pending:["⏳ 검토중","#F5A623"],approved:["✅ 승인됨","#27AE60"],rejected:["❌ 반려됨","#e5484d"]}[r.status];
-            return(<div key={r.id} style={{background:"#fff",borderRadius:10,padding:"11px 14px",marginBottom:7,boxShadow:"0 2px 8px rgba(0,0,0,.05)"}}>
-              <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
-                <Badge text={si[0]} color={si[1]}/>
-                <span style={{fontWeight:700,fontSize:13,color:"#151c2e",flex:1}}>{r.itemLabel}</span>
-                {r.status==="approved"&&<Badge text={`${fmtD(r.currentDue+r.requestDays)} (연장 확정)`} color="#27AE60"/>}
-              </div>
-              <div style={{fontSize:12,color:"#66718c",marginTop:5}}>{fmtD(r.currentDue)} → {fmtD(r.currentDue+r.requestDays)} ({r.requestDays}일 연장)</div>
-              <div style={{fontSize:12,color:"#6b7a99",marginTop:2,fontStyle:"italic"}}>사유: {r.reason}</div>
-              {r.status==="rejected"&&r.rejectReason&&<div style={{fontSize:12,color:"#e5484d",marginTop:4,background:"#fff0f0",borderRadius:6,padding:"5px 9px"}}>💬 반려 사유: {r.rejectReason}</div>}
-              <div style={{fontSize:11,color:"#bbb",marginTop:3}}>{fmtDT(r.createdAt)}</div>
-            </div>);
-          })}
-        </div>
-      </div>
-    )}
+        )}
 
-    {/* BODY */}
-    <div style={{maxWidth:780,margin:"0 auto",padding:"24px 16px"}}>
-      <div style={{background:"#fff",borderRadius:16,overflow:"hidden",boxShadow:"0 4px 20px rgba(37,99,235,.1)"}}>
-        {allItems.length===0&&<div style={{padding:"28px",textAlign:"center",color:"#c0cce0",fontSize:14}}>항목이 없습니다.</div>}
-        {allItems.map((item,idx)=>{
-          const isDone=!!checks[item.id];
-          const effDue=itemOverrides[item.id]??item.catDueDays;
-          const over=isOverdue(employee.leaveDate,effDue,isDone);
-          const isEditing=editDueId===item.id;
-          const note=notes[item.id];
-          return(<div key={item.id}>
-            <div style={{display:"flex",alignItems:"center",gap:10,padding:"11px 16px",
-              background:isDone?"#f6fff9":over?"#fff8f8":"#fff",
-              borderBottom:note?"none":idx<allItems.length-1?"1px solid #f4f7fa":"none",transition:"background .15s"}}
-              onMouseEnter={e=>e.currentTarget.style.background=isDone?"#edfbf3":over?"#fff0f0":"#f8faff"}
-              onMouseLeave={e=>e.currentTarget.style.background=isDone?"#f6fff9":over?"#fff8f8":"#fff"}>
-              <div onClick={()=>toggle(item.id)}
-                style={{width:22,height:22,borderRadius:6,flexShrink:0,cursor:"pointer",
-                  border:`2px solid ${isDone?"#27AE60":over?"#e5484d":"#cdd8e8"}`,
-                  background:isDone?"#27AE60":"transparent",display:"flex",alignItems:"center",justifyContent:"center",transition:"all .2s"}}>
-                {isDone&&<span style={{color:"#fff",fontSize:13,fontWeight:700}}>✓</span>}
+        <div className="nx-glass">
+          <div className="nx-ttl">
+            <div className="nx-k"><b>체크리스트</b>{total}개 항목</div>
+            <button className="nx-plus" onClick={()=>setAddItemModal(true)}><i>+</i>항목 추가</button>
+          </div>
+          {allItems.length===0&&<div className="nx-empty">항목이 없습니다.</div>}
+          {allItems.map(item=>{
+            const isDone=!!checks[item.id];
+            const effDue=itemOverrides[item.id]??item.catDueDays;
+            const over=isOverdue(employee.leaveDate,effDue,isDone);
+            const isEditing=editDueId===item.id;
+            const note=notes[item.id];
+            return(<div key={item.id}>
+              <div className={"nx-item"+(isDone?" done":"")+(over&&!isDone?" over":"")} onClick={()=>toggle(item.id)}>
+                <span className="nx-ck"/>
+                <span className="tx">{item.label}</span>
+                {over&&!isDone&&<Badge text="기한초과" color="#e5484d"/>}
+                {note&&<span title="메모 있음" style={{fontSize:13}}>💬</span>}
+                {!isAdmin&&(()=>{
+                  const pendingReq=extReqs.find(r=>r.itemId===item.id&&r.status==="pending");
+                  const approvedReq=extReqs.find(r=>r.itemId===item.id&&r.status==="approved");
+                  return(<>
+                    {approvedReq&&<Badge text={`✅ 연장: ${fmtD(approvedReq.currentDue+approvedReq.requestDays)}`} color="#27AE60"/>}
+                    {pendingReq&&<Badge text="연장요청중" color="#F5A623"/>}
+                    {!isDone&&!pendingReq&&(
+                      <SBtn onClick={e=>{e.stopPropagation();setExtModal({item,catDueDays:item.catDueDays});}}
+                        bg={over?"#FFF3CD":"#eef0f3"} hoverBg={over?"#ffe8a0":"#e4eaf8"} color={over?"#9a7020":"#66718c"} style={{fontSize:11}}>⏰ 기한연장요청</SBtn>
+                    )}
+                  </>);
+                })()}
+                {isAdmin&&(isEditing?(
+                  <div style={{display:"flex",gap:5,alignItems:"center"}} onClick={e=>e.stopPropagation()}>
+                    <span style={{fontSize:11,color:"#66718c"}}>D-</span>
+                    <input type="number" min={0} value={editDueVal} autoFocus onChange={e=>setEditDueVal(e.target.value)}
+                      onKeyDown={e=>e.key==="Enter"&&applyDue()}
+                      style={{width:60,padding:"4px 9px",borderRadius:99,border:"1.5px solid #2b8cff",fontSize:12,outline:"none"}}/>
+                    <SBtn onClick={applyDue} bg="#2b8cff" color="#fff" style={{fontSize:10}}>저장</SBtn>
+                    <SBtn onClick={()=>setEditDueId(null)} bg="#eef0f3" color="#66718c" style={{fontSize:10}}>취소</SBtn>
+                  </div>
+                ):(
+                  <div onClick={e=>{e.stopPropagation();setEditDueId(item.id);setEditDueVal(String(Math.abs(effDue)));}}
+                    style={{cursor:"pointer",display:"flex",alignItems:"center",gap:3}} title="기한 바꾸기">
+                    <Badge text={effDue===0?"D+0":`D-${Math.abs(effDue)}`} color={itemOverrides[item.id]!==undefined?"#9B59B6":item.catColor}/>
+                    <span style={{fontSize:10,color:"#b0c0d8"}}>✏️</span>
+                  </div>
+                ))}
+                {!isAdmin&&<Badge text={effDue===0?"D+0":`D-${Math.abs(effDue)}`} color={itemOverrides[item.id]!==undefined?"#9B59B6":item.catColor}/>}
+                {isAdmin&&(
+                  <div style={{display:"flex",gap:4,marginLeft:4}} onClick={e=>e.stopPropagation()}>
+                    <SBtn onClick={()=>{setNoteModal(item);setNoteText(note?.text||"");}} bg="#fffbf0" color="#c07800" style={{fontSize:11,padding:"4px 9px"}}>💬</SBtn>
+                    <SBtn onClick={()=>setDeleteConfirm({catId:item.catId,itemId:item.id,label:item.label})} bg="#eef0f3" color="#8a94ab" style={{fontSize:11,padding:"4px 9px"}}>🗑</SBtn>
+                  </div>
+                )}
+                <AttachBtn itemId={item.id} empId={employee.id} prefix="off"/>
               </div>
-              <span onClick={()=>toggle(item.id)} style={{fontSize:14,color:isDone?"#6b8c7a":"#151c2e",textDecoration:isDone?"line-through":"none",flex:1,cursor:"pointer"}}>{item.label}</span>
-              {over&&!isDone&&<Badge text="기한초과" color="#e5484d"/>}
-              {note&&<span title="메모 있음" style={{fontSize:13}}>💬</span>}
-              {!isAdmin&&(()=>{
-                const pendingReq=extReqs.find(r=>r.itemId===item.id&&r.status==="pending");
-                const approvedReq=extReqs.find(r=>r.itemId===item.id&&r.status==="approved");
-                return(<>
-                  {approvedReq&&<Badge text={`✅ 연장: ${fmtD(approvedReq.currentDue+approvedReq.requestDays)}`} color="#27AE60"/>}
-                  {pendingReq&&<Badge text="연장요청중" color="#F5A623"/>}
-                  {!isDone&&!pendingReq&&(
-                    <SBtn onClick={e=>{e.stopPropagation();setExtModal({item,catDueDays:item.catDueDays});}}
-                      bg={over?"#FFF3CD":"#f0f4fa"} hoverBg={over?"#ffe8a0":"#e4eaf8"} color={over?"#9a7020":"#66718c"} style={{fontSize:11}}>⏰ 기한연장요청</SBtn>
-                  )}
-                </>);
-              })()}
-              {isAdmin&&(isEditing?(
-                <div style={{display:"flex",gap:5,alignItems:"center"}} onClick={e=>e.stopPropagation()}>
-                  <span style={{fontSize:11,color:"#66718c"}}>D-</span>
-                  <input type="number" min={0} value={editDueVal} autoFocus onChange={e=>setEditDueVal(e.target.value)}
-                    onKeyDown={e=>e.key==="Enter"&&applyDue()}
-                    style={{width:56,padding:"3px 6px",borderRadius:6,border:"1.5px solid #2563eb",fontSize:12,outline:"none"}}/>
-                  <SBtn onClick={applyDue} bg="#2563eb" color="#fff" style={{fontSize:10}}>저장</SBtn>
-                  <SBtn onClick={()=>setEditDueId(null)} bg="#f0f4fa" color="#66718c" style={{fontSize:10}}>취소</SBtn>
-                </div>
-              ):(
-                <div onClick={e=>{e.stopPropagation();setEditDueId(item.id);setEditDueVal(String(Math.abs(effDue)));}}
-                  style={{cursor:"pointer",display:"flex",alignItems:"center",gap:3}}>
-                  <Badge text={effDue===0?"D+0":`D-${Math.abs(effDue)}`} color={itemOverrides[item.id]!==undefined?"#9B59B6":item.catColor}/>
-                  <span style={{fontSize:10,color:"#b0c0d8"}}>✏️</span>
-                </div>
-              ))}
-              {!isAdmin&&<Badge text={effDue===0?"D+0":`D-${Math.abs(effDue)}`} color={itemOverrides[item.id]!==undefined?"#9B59B6":item.catColor}/>}
-              {isAdmin&&(
-                <div style={{display:"flex",gap:4,marginLeft:4}} onClick={e=>e.stopPropagation()}>
-                  <SBtn onClick={()=>{setNoteModal(item);setNoteText(note?.text||"");}} bg="#fffbf0" color="#c07800" style={{fontSize:11,padding:"3px 7px"}}>💬</SBtn>
-                  <SBtn onClick={()=>setDeleteConfirm({catId:item.catId,itemId:item.id,label:item.label})} bg="#fff0f0" color="#e5484d" style={{fontSize:11,padding:"3px 7px"}}>🗑</SBtn>
-                </div>
-              )}
-              <AttachBtn itemId={item.id} empId={employee.id} prefix="off"/>
-            </div>
-            {note&&(
-              <div style={{padding:"6px 16px 9px 50px",background:isDone?"#f6fff9":over?"#fff8f8":"#fff",borderBottom:idx<allItems.length-1?"1px solid #f4f7fa":"none"}}>
-                <div style={{background:"#fffbf0",border:"1px solid #F5A62330",borderRadius:8,padding:"8px 12px"}}>
+              {note&&(
+                <div className="nx-note">
                   <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:3}}>
                     <span style={{fontSize:11,fontWeight:700,color:"#F5A623"}}>💬 인사팀 메모</span>
                     <div style={{display:"flex",gap:5,alignItems:"center"}}>
                       <span style={{fontSize:10,color:"#bbb"}}>{fmtDT(note.updatedAt)}</span>
-                      <SBtn onClick={()=>{setNoteModal(item);setNoteText(note.text);}} bg="#fff3cc" color="#c07800" style={{fontSize:10,padding:"2px 6px"}}>수정</SBtn>
-                      <SBtn onClick={()=>deleteNote(item.id)} bg="#fff0f0" color="#cc8888" style={{fontSize:10,padding:"2px 6px"}}>삭제</SBtn>
+                      <SBtn onClick={()=>{setNoteModal(item);setNoteText(note.text);}} bg="#fff3cc" color="#c07800" style={{fontSize:10,padding:"2px 8px"}}>수정</SBtn>
+                      <SBtn onClick={()=>deleteNote(item.id)} bg="#fff0f0" color="#cc8888" style={{fontSize:10,padding:"2px 8px"}}>삭제</SBtn>
                     </div>
                   </div>
                   <div style={{fontSize:13,color:"#5a4a20",lineHeight:1.6,whiteSpace:"pre-wrap"}}>{note.text}</div>
                 </div>
-              </div>
-            )}
-          </div>);
-        })}
+              )}
+            </div>);
+          })}
+          {pct===100&&(<div className="nx-donebox">
+            <div style={{fontWeight:800,fontSize:18}}>모든 퇴사 처리 항목이 완료되었습니다!</div>
+            {!isAdmin&&<div style={{marginTop:10}}>
+              {surveyDone
+                ?<span style={{fontSize:14,color:"rgba(255,255,255,.9)"}}>만족도 설문 완료 — 소중한 의견 감사합니다!</span>
+                :<button onClick={()=>setShowSurvey(true)} style={{marginTop:4,padding:"10px 24px",borderRadius:99,border:"2px solid rgba(255,255,255,.8)",background:"rgba(255,255,255,.15)",color:"#fff",fontSize:14,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>만족도 설문 참여하기</button>
+              }
+            </div>}
+          </div>)}
+        </div>
       </div>
-      {pct===100&&(<div style={{background:"linear-gradient(135deg,#2563eb,#38bdf8)",borderRadius:16,padding:"24px",marginTop:20,color:"#fff",textAlign:"center"}}>
-        <div style={{fontSize:32,marginBottom:8}}>✅</div>
-        <div style={{fontWeight:800,fontSize:18}}>모든 퇴사 처리 항목이 완료되었습니다!</div>
-        {!isAdmin&&<div style={{marginTop:10}}>
-          {surveyDone
-            ?<span style={{fontSize:14,color:"rgba(255,255,255,.85)"}}>✅ 만족도 설문 완료 — 소중한 의견 감사합니다!</span>
-            :<button onClick={()=>setShowSurvey(true)} style={{marginTop:4,padding:"10px 24px",borderRadius:10,border:"2px solid rgba(255,255,255,.8)",background:"rgba(255,255,255,.15)",color:"#fff",fontSize:14,fontWeight:700,cursor:"pointer",fontFamily:"inherit",transition:"background .15s"}} onMouseEnter={e=>e.currentTarget.style.background="rgba(255,255,255,.28)"} onMouseLeave={e=>e.currentTarget.style.background="rgba(255,255,255,.15)"}>📋 만족도 설문 참여하기</button>
-          }
-        </div>}
-      </div>)}
-      
     </div>
 
     {/* MODALS */}
@@ -1678,16 +1830,7 @@ const rankOfPos=p=>{
 };
 const empIdNum=s=>{const m=String(s||"").match(/\d+/);return m?parseInt(m[0],10):Number.MAX_SAFE_INTEGER;};
 
-// 통계 탭 — 채용 대시보드와 같은 문법의 KPI 타일·꺾은선 그래프·순위 막대
-function Kpi({v,l,color,onDbl}){
-  return(<div onDoubleClick={onDbl}
-    style={{flex:"1 1 120px",background:"linear-gradient(135deg,#f4f8ff,#fff)",border:"1px solid #e3e9f2",borderRadius:12,padding:"12px 14px",
-      cursor:onDbl?"pointer":"default",userSelect:onDbl?"none":"auto"}}>
-    <div style={{fontSize:22,fontWeight:800,letterSpacing:"-.5px",color:color||"#151c2e"}}>{v}</div>
-    <div style={{fontSize:11.5,color:"#66718c",marginTop:2}}>{l}</div>
-    {onDbl&&<div style={{fontSize:10,color:"#b9c3d8",marginTop:4,fontWeight:600}}>더블클릭 상세보기</div>}
-  </div>);
-}
+// 통계 탭 — 꺾은선 그래프·순위 막대
 // 순위 막대 (채용 대시보드 '순위표' 스타일: 번호·이름·막대·인원·% 배지)
 function RankRows({rows,bar,badgeColor,badgeBg,badgeLine,base}){
   const max=Math.max(...rows.map(r=>r.n),1);
@@ -1697,7 +1840,7 @@ function RankRows({rows,bar,badgeColor,badgeBg,badgeLine,base}){
       <div key={r.name} style={{display:"grid",gridTemplateColumns:"20px minmax(56px,118px) 1fr 40px 52px",gap:9,alignItems:"center",padding:"6px 4px",borderRadius:9,fontSize:13,minHeight:30}}>
         <span style={{fontWeight:800,color:"#151c2e",textAlign:"center",fontSize:12}}>{idx+1}</span>
         <span style={{whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}} title={r.name}>{r.name}</span>
-        <span style={{minWidth:0}}><span style={{display:"block",height:9,borderRadius:20,width:`${Math.max(r.n/max*100,4)}%`,background:bar}}/></span>
+        <span style={{minWidth:0}}><span style={{display:"block",height:9,borderRadius:20,background:"#e6eaf0",overflow:"hidden"}}><span style={{display:"block",height:"100%",borderRadius:20,width:`${Math.max(r.n/max*100,4)}%`,background:bar}}/></span></span>
         <span style={{fontWeight:700,textAlign:"right",fontVariantNumeric:"tabular-nums"}}>{r.n}</span>
         <span style={{fontSize:11,fontWeight:700,color:badgeColor,textAlign:"center",border:`1px solid ${badgeLine}`,borderRadius:8,padding:"3px 0",background:badgeBg,fontVariantNumeric:"tabular-nums"}}>
           {base>0?((r.n/base)*100).toFixed(1)+"%":"—"}
@@ -1731,7 +1874,7 @@ function LineChartSvg({labels,series,height=230,width=620,onMonthDbl}){
         {labels.map((lb,i)=>(<text key={lb} x={x(i)} y={height-B+16} textAnchor="middle" fontSize="10" fill="#69718c">{lb}</text>))}
         <line x1={L} y1={T} x2={L} y2={height-B} stroke="#dfe3ee"/>
         <line x1={L} y1={height-B} x2={width-R} y2={height-B} stroke="#dfe3ee"/>
-        {tip!=null&&<line x1={x(tip)} y1={T} x2={x(tip)} y2={height-B} stroke="#2563eb" strokeDasharray="3 3" opacity=".5"/>}
+        {tip!=null&&<line x1={x(tip)} y1={T} x2={x(tip)} y2={height-B} stroke="#2b8cff" strokeDasharray="3 3" opacity=".5"/>}
         {series.map(s=>(<g key={s.name}>
           <polyline points={s.values.map((v,i)=>`${x(i)},${y(v)}`).join(" ")} fill="none" stroke={s.color} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round"/>
           {s.values.map((v,i)=>(<circle key={i} cx={x(i)} cy={y(v)} r={tip===i?4.6:3.6} fill="#fff" stroke={s.color} strokeWidth="2"/>))}
@@ -1768,16 +1911,6 @@ function LineChartSvg({labels,series,height=230,width=620,onMonthDbl}){
     </div>
   </div>);
 }
-// 명단 순서 끌어 옮기기 손잡이·놓일 자리 표시 (입사자·퇴사자 표 공용)
-const DRAG_CSS=`
-              .emp-handle{display:inline-block;touch-action:none;padding:4px 5px;border-radius:6px;font-size:16px;line-height:1;color:#a9b4c8;cursor:grab;user-select:none}
-              .emp-handle:hover{background:#e8efff;color:#2563eb}
-              .emp-handle:active{cursor:grabbing}
-              tr.emp-dragging>td{opacity:.4;background:#eaf1ff}
-              tr.emp-drop-before>td{box-shadow:inset 0 3px 0 #2563eb;background:#f2f7ff}
-              tr.emp-drop-after>td{box-shadow:inset 0 -3px 0 #2563eb;background:#f2f7ff}
-            `;
-
 function AdminDashboard({onBack}){
   const [employees,setEmployees]=useState([]);
   const [checksMap,setChecksMap]=useState({});
@@ -1841,6 +1974,9 @@ function AdminDashboard({onBack}){
   const [offLastClick,setOffLastClick]=useState({id:null,t:0});
   const [filterOffDept,setFilterOffDept]=useState("전체");
   const [filterOffStatus,setFilterOffStatus]=useState("전체");
+  // 이름·사번 검색 (부서·상태 고르기와 함께 쓴다)
+  const [qOn,setQOn]=useState("");
+  const [qOff,setQOff]=useState("");
 
   const reload=useCallback(async()=>{
     const [emps,t,er,offEmpsRaw,offTplRaw,rlReqs,ord,offOrd]=await Promise.all([
@@ -1947,10 +2083,11 @@ function AdminDashboard({onBack}){
     toast(`${req.empName}님 재로그인 요청 반려`,"info");
   }
 
-  if(selectedOff)return <OffboardingDetail employee={selectedOff} checks={offChecksMap[selectedOff.id]||{}} tpl={offTpl} onBack={()=>{setSelectedOff(null);reload();}} isAdmin={true}/>;
-  if(selected)return <AdminDetail employee={selected} checks={checksMap[selected.id]||{}} tpl={tpl} onBack={()=>{setSelected(null);reload();}}/>;
+  // 상세 화면에서 사이드바를 누르면 목록으로 돌아가며 그 탭을 연다
+  const navFromDetail=k=>{setSelected(null);setSelectedOff(null);setActiveTab(k);reload();};
+  if(selectedOff)return <Shell active="offboarding" onNav={navFromDetail}><OffboardingDetail employee={selectedOff} checks={offChecksMap[selectedOff.id]||{}} tpl={offTpl} onBack={()=>{setSelectedOff(null);reload();}} isAdmin={true}/></Shell>;
+  if(selected)return <Shell active="onboarding" onNav={navFromDetail}><AdminDetail employee={selected} checks={checksMap[selected.id]||{}} tpl={tpl} onBack={()=>{setSelected(null);reload();}}/></Shell>;
 
-  const depts=["전체",...new Set(employees.map(e=>e.department))];
 
   // 열 정렬: 클릭=오름차순, 더블클릭=내림차순
   function sortVal(e,key,isOff){
@@ -2003,7 +2140,7 @@ function AdminDashboard({onBack}){
       // 화면 위아래 끝에 가까우면 목록을 따라 내려가거나 올라간다
       if(ev.clientY<70)window.scrollBy(0,-14); else if(ev.clientY>window.innerHeight-70)window.scrollBy(0,14);
       const el=document.elementFromPoint(ev.clientX,ev.clientY);
-      const tr=el&&el.closest?el.closest("tr[data-emp-id]"):null;
+      const tr=el&&el.closest?el.closest("[data-emp-id]"):null;
       if(!tr)return; // 표 밖으로 나가면 마지막 자리를 유지
       const r=tr.getBoundingClientRect();
       const next={id:tr.getAttribute("data-emp-id"),pos:ev.clientY<r.top+r.height/2?"before":"after"};
@@ -2024,39 +2161,23 @@ function AdminDashboard({onBack}){
     window.addEventListener("pointercancel",onCancel); window.addEventListener("keydown",onKey);
   }
   const orderTh=(sort,setSort,order)=>(
-    <th onClick={()=>setSort({key:"manual",dir:1})}
-      title={order.length?"직접 정한 순서로 보기":"손잡이(⠿)를 끌어 순서를 바꿀 수 있습니다"}
-      style={{padding:"10px 4px 10px 12px",width:30,textAlign:"center",fontSize:11,fontWeight:700,whiteSpace:"nowrap",userSelect:"none",
-        color:sort.key==="manual"?"#2563eb":"#66718c",cursor:"pointer"}}>
-      {sort.key==="manual"?"내 순서":"순서"}
-    </th>
+    <span className={"srt"+(sort.key==="manual"?" act":"")} onClick={()=>setSort({key:"manual",dir:1})}
+      title={order.length?"직접 정한 순서로 보기":"손잡이(⠿)를 끌어 순서를 바꿀 수 있습니다"}>순서</span>
   );
-  const handleTd=(emp,isOff)=>(
-    <td style={{padding:"12px 4px 12px 12px",textAlign:"center",width:30}}>
-      <span className="emp-handle" title="끌어서 순서 바꾸기" aria-label="끌어서 순서 바꾸기"
-        onClick={e=>e.stopPropagation()}
-        onPointerDown={e=>onHandleDown(e,emp,isOff)}>⠿</span>
-    </td>
+  const handleEl=(emp,isOff)=>(
+    <span className="emp-handle" title="끌어서 순서 바꾸기" aria-label="끌어서 순서 바꾸기"
+      onClick={e=>e.stopPropagation()}
+      onPointerDown={e=>onHandleDown(e,emp,isOff)}>⠿</span>
   );
   const rowCls=emp=>"emp-row"+(dragId===emp.id?" emp-dragging":"")
     +(dropAt&&dropAt.id===emp.id&&dragId&&dragId!==emp.id?(dropAt.pos==="before"?" emp-drop-before":" emp-drop-after"):"");
   const sortableTh=(cols,sort,setSort)=>cols.map(c=>(
-    <th key={c.h}
+    <span key={c.h} className={(c.k?"srt":"")+(sort.key===c.k?" act":"")}
       onClick={c.k?()=>setSort(s=>s.key===c.k?{key:c.k,dir:-s.dir}:{key:c.k,dir:1}):undefined}
-      title={c.k?"클릭할 때마다 오름차순 ↔ 내림차순":undefined}
-      style={{padding:"10px 13px",textAlign:"center",fontSize:11,fontWeight:700,
-        color:sort.key===c.k?"#2563eb":"#66718c",letterSpacing:".4px",whiteSpace:"nowrap",
-        cursor:c.k?"pointer":"default",userSelect:"none"}}>
+      title={c.k?"클릭할 때마다 오름차순 ↔ 내림차순":undefined}>
       {c.h}{sort.key===c.k?(sort.dir===1?" ▲":" ▼"):""}
-    </th>
+    </span>
   ));
-
-  const filtered=employees.filter(e=>{
-    const p=calcProgress(checksMap[e.id]||{},tplOf(e));
-    if(p.pct===100)return false; // 완료된 사람은 목록에서 빼고 위 '완료' 카드에서 본다 (자료는 그대로 보존)
-    const ok=filterStatus==="전체"||(filterStatus==="진행중"&&p.pct>0&&p.pct<100)||(filterStatus==="미시작"&&p.pct===0);
-    return(filterDept==="전체"||e.department===filterDept)&&ok;
-  }).sort((a,b)=>cmpEmp(a,b,sortOn,false));
 
   // ext req stats
   const extAll=allExtReqs.length, extPending=allExtReqs.filter(r=>r.status==="pending").length, extApproved=allExtReqs.filter(r=>r.status==="approved").length;
@@ -2077,475 +2198,287 @@ const filteredExt=allExtReqs.filter(r=>{
   });
   const extGroups=Object.values(extByEmp);
 
+  const pctOn=e=>calcProgress(checksMap[e.id]||{},tplOf(e)).pct;
+  const pctOff=e=>calcProgress(offChecksMap[e.id]||{},offTplOf(e)).pct;
+
+  // ── 현황 화면 (입사자·퇴사자 공용 틀) ──
+  const listPage=isOff=>{
+    const src=isOff?offEmps:employees, pctOf=isOff?pctOff:pctOn;
+    const q=(isOff?qOff:qOn).trim().toLowerCase(), setQ=isOff?setQOff:setQOn;
+    const fd=isOff?filterOffDept:filterDept, setFd=isOff?setFilterOffDept:setFilterDept;
+    const fs=isOff?filterOffStatus:filterStatus, setFs=isOff?setFilterOffStatus:setFilterStatus;
+    const sort=isOff?sortOff:sortOn, setSort=isOff?setSortOff:setSortOn;
+    const doneN=src.filter(e=>pctOf(e)===100).length;
+    const runN=src.filter(e=>{const p=pctOf(e);return p>0&&p<100;}).length;
+    const noN=src.filter(e=>pctOf(e)===0).length;
+    // 완료된 사람은 목록에서 빼고 위 '완료' 카드에서 본다 (자료는 그대로 보존)
+    const active=src.filter(e=>pctOf(e)<100);
+    const rows=active.filter(e=>{
+      const p=pctOf(e);
+      const okS=fs==="전체"||(fs==="진행중"&&p>0)||(fs==="미시작"&&p===0);
+      const okQ=!q||String(e.name||"").toLowerCase().includes(q)||String(e.empId||"").toLowerCase().includes(q);
+      return (fd==="전체"||e.department===fd)&&okS&&okQ;
+    }).sort((a,b)=>cmpEmp(a,b,sort,isOff));
+    const deptList=[...new Set(src.map(e=>e.department))];
+    const filtering=!!q||fd!=="전체"||fs!=="전체";
+    const who=isOff?"퇴사자":"입사자", doneLabel=isOff?"처리 완료":"완료";
+    return(<div className="nx-page" key={isOff?"off":"on"}>
+      <NxHead chip={isOff?"Offboarding":"Onboarding"} title={`${who} 현황`} capT={isOff?"Leaver Checklist":"New Hire Checklist"}
+        cap={<>{isOff?"퇴사":"입사"} 절차가 진행 중인 인원을 관리합니다.<br/>{isOff?"처리가 끝난":"완료된"} 인원은 '{doneLabel}' 카드에서 확인합니다.</>}>
+        <div className="nx-cards">
+          <NxCard icon={NXI.users} bg="#eaf2ff" n={src.length} l={`전체 ${who}`}/>
+          <NxCard icon={NXI.check} bg="#dff6ec" n={doneN} l={doneLabel} hint="클릭 → 명단 보기" onClick={()=>setStatusModal({tab:isOff?"off":"on",status:"완료"})}/>
+          <NxCard icon={NXI.run} bg="#fff4dc" n={runN} l="진행 중" hint="클릭 → 명단 보기" onClick={()=>setStatusModal({tab:isOff?"off":"on",status:"진행중"})}/>
+          <NxCard icon={NXI.wait} bg="#ffe8e6" n={noN} l="미시작" color="#ef5350"/>
+        </div>
+      </NxHead>
+      <div className="nx-glass">
+        <div className="nx-ttl">
+          <div className="nx-k"><b>{who} 목록</b>{loading?"불러오는 중":filtering?`${active.length}명 중 ${rows.length}명 표시`:`${active.length}명 진행 중`}</div>
+          <div className="nx-tools">
+            <label className="nx-search">
+              {NXI.search}
+              <input value={isOff?qOff:qOn} onChange={e=>setQ(e.target.value)} placeholder="이름·사번 검색" autoComplete="off"/>
+              {q&&<button className="clr" title="지우기" onClick={e=>{e.preventDefault();setQ("");}}>✕</button>}
+            </label>
+            <span className="nx-selw"><select className="nx-sel" value={fd} onChange={e=>setFd(e.target.value)}>
+              <option value="전체">부서 전체</option>{deptList.map(d=><option key={d} value={d}>{d}</option>)}
+            </select></span>
+            <span className="nx-selw"><select className="nx-sel" value={fs} onChange={e=>setFs(e.target.value)}>
+              <option value="전체">상태 전체</option><option value="진행중">진행중</option><option value="미시작">미시작</option>
+            </select></span>
+            <button className="nx-plus" onClick={()=>isOff?setShowAddOff(true):setShowAdd(true)}><i>+</i>{who} 등록</button>
+          </div>
+        </div>
+        {loading?(
+          <div className="nx-empty">불러오는 중...</div>
+        ):src.length===0?(
+          <div className="nx-empty"><b>등록된 {who}가 없습니다</b>오른쪽 위 [{who} 등록] 버튼을 눌러 추가하세요</div>
+        ):(
+          <div className="nx-scroll">
+            <div className="nx-thead nx-grid">
+              {orderTh(sort,setSort,isOff?offOrder:empOrder)}
+              {sortableTh([{h:"사번",k:"empId"},{h:"성명",k:"name"},{h:"부서",k:"department"},{h:"직급",k:"position"},
+                {h:isOff?"퇴사일":"입사일",k:isOff?"leaveDate":"joinDate"},{h:"경과일",k:"elapsed"},{h:"완료율",k:"pct"},{h:"상태",k:"status"},{h:"액션",k:null}],sort,setSort)}
+            </div>
+            {rows.map(emp=>{
+              const pct=pctOf(emp);
+              const elapsed=daysBetween(isOff?emp.leaveDate:emp.joinDate);
+              const sc=pct===0?"#ef5350":"#f5a623";
+              const extPendingN=isOff?0:allExtReqs.filter(r=>r.empId===emp.id&&r.status==="pending").length;
+              return(<div key={emp.id} className={"nx-row nx-grid "+rowCls(emp)} data-emp-id={emp.id} title="더블클릭 → 상세보기"
+                onClick={()=>isOff?handleOffRowClick(emp):handleRowClick(emp)}>
+                <div>{handleEl(emp,isOff)}</div>
+                <div className="id">{emp.empId||"-"}</div>
+                <div className="nm">{emp.name}{extPendingN>0&&<Badge text={`연장요청 ${extPendingN}`} color="#F5A623"/>}</div>
+                <div>{emp.department}</div>
+                <div>{emp.position}</div>
+                <div>{isOff?emp.leaveDate:emp.joinDate}</div>
+                <div>{elapsed}일</div>
+                <div className="nx-prog"><div className="tr"><i style={{width:`${pct}%`,background:sc}}/></div><b style={{color:sc}}>{pct}%</b></div>
+                <div><span className={"nx-badge "+(pct===0?"no":"run")}>{pct===0?"미시작":"진행중"}</span></div>
+                <div className="nx-acts">
+                  <button className="nx-btn e" onClick={e=>{e.stopPropagation();if(isOff)openOffEdit(emp);else{selectEditTarget(emp);setJoinModal(true);}}}>수정</button>
+                  <button className="nx-btn d" onClick={e=>{e.stopPropagation();if(isOff)deleteOffboardingEmployee(emp.id);else deleteEmployee(emp.id);}}>삭제</button>
+                </div>
+              </div>);
+            })}
+            {rows.length===0&&<div className="nx-empty">{filtering?"조건에 맞는 인원이 없습니다.":`진행 중인 ${who}가 없습니다. 완료된 인원은 위 '${doneLabel}' 카드를 눌러 확인하세요.`}</div>}
+          </div>
+        )}
+      </div>
+    </div>);
+  };
+
   const DASH_EXT_TABS=[
-    {key:"all",    icon:"📬", label:"전체",  count:extAll,     color:"#2563eb"},
+    {key:"all",    icon:"📬", label:"전체",  count:extAll,     color:"#2b8cff"},
     {key:"pending",icon:"⏳", label:"검토중", count:extPending, color:"#F5A623"},
     {key:"approved",icon:"✅",label:"승인됨", count:extApproved,color:"#27AE60"},
   ];
 
-  return(<div style={{minHeight:"100vh",background:"radial-gradient(1000px 480px at 85% -10%,#d5e8ff 0%,transparent 60%),radial-gradient(900px 420px at -10% 0%,#dbf1ff 0%,transparent 55%),#f2f5fb",fontFamily:"'Pretendard',sans-serif"}}>
-    <div style={{background:"linear-gradient(135deg,#2563eb,#38bdf8)",padding:"20px 24px",color:"#fff",boxShadow:"0 4px 24px rgba(37,99,235,.2)"}}>
-      <div style={{maxWidth:1100,margin:"0 auto"}}>
-        {onBack&&<button onClick={onBack} style={{background:"rgba(255,255,255,.15)",border:"none",color:"#fff",padding:"5px 12px",borderRadius:7,fontSize:12,cursor:"pointer",marginBottom:12,fontFamily:"inherit"}}>← 로그아웃</button>}
-        <div style={{display:"flex",alignItems:"flex-start",justifyContent:"space-between",flexWrap:"wrap",gap:12}}>
-          <div>
-            <div style={{fontSize:10,fontWeight:700,letterSpacing:"3px",color:"rgba(255,255,255,.7)",marginBottom:4}}>BI MATRIX</div>
-            <h1 style={{fontSize:21,fontWeight:800,margin:"0 0 10px",letterSpacing:"-.4px"}}>입퇴사 관리 인사이트</h1>
-            {/* 탭 switcher */}
-            <div style={{display:"flex",gap:6}}>
-              {[{key:"onboarding",label:"입사자",count:employees.length},{key:"offboarding",label:"퇴사자",count:offEmps.length},{key:"stats",label:"📈 통계",count:0}].map(tab=>(
-                <button key={tab.key} onClick={()=>setActiveTab(tab.key)}
-                  style={{background:activeTab===tab.key?"rgba(255,255,255,.25)":"rgba(255,255,255,.1)",
-                    border:`1.5px solid ${activeTab===tab.key?"rgba(255,255,255,.7)":"rgba(255,255,255,.25)"}`,
-                    color:"#fff",padding:"5px 16px",borderRadius:20,fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:"inherit",transition:"all .18s"}}
-                  onMouseEnter={e=>{if(activeTab!==tab.key){e.currentTarget.style.background="rgba(255,255,255,.2)";e.currentTarget.style.borderColor="rgba(255,255,255,.5)";e.currentTarget.style.transform="translateY(-2px)";}}}
-                  onMouseLeave={e=>{if(activeTab!==tab.key){e.currentTarget.style.background="rgba(255,255,255,.1)";e.currentTarget.style.borderColor="rgba(255,255,255,.25)";e.currentTarget.style.transform="translateY(0)";}}}>
-                  {tab.label}{tab.count>0&&<span style={{fontSize:11,opacity:.8}}> ({tab.count})</span>}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div style={{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center"}}>
-            {extAll>0&&(
-              <div style={{display:"flex",gap:5,alignItems:"center",background:"rgba(255,255,255,.1)",borderRadius:12,padding:"6px 10px",border:"1px solid rgba(255,255,255,.2)"}}>
-                <span style={{fontSize:11,color:"rgba(255,255,255,.6)",marginRight:4,fontWeight:600}}>요청함</span>
-                {DASH_EXT_TABS.map(tab=>{
-                  const isActive=extPanel===tab.key;
-                  return(<button key={tab.key} onClick={()=>handleExtTabClick(tab.key)} title={`${tab.label} (${tab.count}건)`}
-                    style={{background:isActive?"rgba(255,255,255,.3)":"rgba(255,255,255,.1)",border:`1.5px solid ${isActive?"rgba(255,255,255,.8)":"rgba(255,255,255,.2)"}`,
-                      borderRadius:9,padding:"5px 10px",cursor:"pointer",fontFamily:"inherit",display:"flex",flexDirection:"column",alignItems:"center",transition:"all .18s",minWidth:48}}
-                    onMouseEnter={e=>{if(!isActive){e.currentTarget.style.background="rgba(255,255,255,.22)";e.currentTarget.style.borderColor="rgba(255,255,255,.5)";e.currentTarget.style.transform="translateY(-2px)";}}}
-                    onMouseLeave={e=>{if(!isActive){e.currentTarget.style.background="rgba(255,255,255,.1)";e.currentTarget.style.borderColor="rgba(255,255,255,.2)";e.currentTarget.style.transform="translateY(0)";}}}>
-                    <span style={{fontSize:16}}>{tab.icon}</span>
-                    <span style={{fontSize:9,fontWeight:700,color:"rgba(255,255,255,.8)",marginTop:1}}>{tab.label}</span>
-                    <span style={{fontSize:13,fontWeight:800,color:"#fff"}}>{tab.count}</span>
-                  </button>);
-                })}
-              </div>
-            )}
-            {reloginReqs.some(r=>r.status==="pending")&&(
-              <button onClick={()=>setReloginPanel(p=>!p)} title="재로그인 요청"
-                style={{background:reloginPanel?"rgba(255,255,255,.3)":"rgba(255,255,255,.1)",border:`1.5px solid ${reloginPanel?"rgba(255,255,255,.8)":"rgba(255,255,255,.2)"}`,
-                  borderRadius:9,padding:"5px 10px",cursor:"pointer",fontFamily:"inherit",display:"flex",flexDirection:"column",alignItems:"center",transition:"all .18s",minWidth:48,position:"relative"}}
-                onMouseEnter={e=>{if(!reloginPanel){e.currentTarget.style.background="rgba(255,255,255,.22)";e.currentTarget.style.borderColor="rgba(255,255,255,.5)";}}}
-                onMouseLeave={e=>{if(!reloginPanel){e.currentTarget.style.background="rgba(255,255,255,.1)";e.currentTarget.style.borderColor="rgba(255,255,255,.2)";}}}>
-                <span style={{fontSize:16}}>🔓</span>
-                <span style={{fontSize:9,fontWeight:700,color:"rgba(255,255,255,.8)",marginTop:1}}>재로그인</span>
-                <span style={{fontSize:13,fontWeight:800,color:"#fff"}}>{reloginReqs.filter(r=>r.status==="pending").length}</span>
-              </button>
-            )}
-            {activeTab==="onboarding"&&<>
-              <SBtn onClick={()=>setShowAdd(true)} bg="#fff" color="#2563eb" style={{padding:"7px 12px",fontSize:12,borderRadius:9,fontWeight:700}}>＋ 입사자</SBtn>
-            </>}
-            {activeTab==="offboarding"&&(
-              <SBtn onClick={()=>setShowAddOff(true)} bg="#fff" color="#e84c8b" style={{padding:"7px 12px",fontSize:12,borderRadius:9,fontWeight:700}}>＋ 퇴사자 등록</SBtn>
-            )}
-          </div>
-        </div>
-      </div>
-    </div>
+  return(<Shell active={activeTab} onNav={setActiveTab} right={<>
+      {extAll>0&&(<div className="nx-reqs">
+        <span className="nx-reqs-l">기한 연장 요청</span>
+        {DASH_EXT_TABS.map(tab=>(
+          <button key={tab.key} className={"nx-pillbtn"+(extPanel===tab.key?" on":"")} onClick={()=>handleExtTabClick(tab.key)} title={`${tab.label} (${tab.count}건)`}>{tab.label}<b>{tab.count}</b></button>
+        ))}
+      </div>)}
+      {reloginReqs.some(r=>r.status==="pending")&&(
+        <button className={"nx-pillbtn"+(reloginPanel?" on":"")} onClick={()=>setReloginPanel(p=>!p)} title="재로그인 요청">재로그인 요청<b>{reloginReqs.filter(r=>r.status==="pending").length}</b></button>
+      )}
+      {onBack&&<button className="nx-pillbtn" onClick={onBack}>로그아웃</button>}
+    </>}>
 
-    {/* ── Extension requests panel ── */}
+    {/* ── 기한 연장 요청 현황 ── */}
     {extPanel!==null&&(
-      <div style={{background:"#fffbf0",borderBottom:"2px solid #F5A62330"}}>
-        <div style={{maxWidth:1100,margin:"0 auto",padding:"14px 22px"}}>
-          <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:12,flexWrap:"wrap",gap:8}}>
-            <div style={{display:"flex",gap:6,alignItems:"center",flexWrap:"wrap"}}>
-              <span style={{fontWeight:700,fontSize:13,color:"#9a7020"}}>📬 기한 연장 요청 현황 — 전체 대상자</span>
-              {DASH_EXT_TABS.map(tab=>(
-                <button key={tab.key} onClick={()=>handleExtTabClick(tab.key)}
-                  style={{background:extPanel===tab.key?tab.color+"22":"#f4f7fb",color:extPanel===tab.key?tab.color:"#66718c",
-                    border:`1.5px solid ${extPanel===tab.key?tab.color+"60":"#e3e9f2"}`,borderRadius:99,
-                    padding:"3px 10px",fontSize:11,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>
-                  {tab.icon} {tab.label} ({tab.count})
-                </button>
-              ))}
-            </div>
-            <button onClick={()=>setExtPanel(null)} style={{background:"transparent",border:"none",color:"#66718c",fontSize:12,cursor:"pointer",fontFamily:"inherit",fontWeight:600}}>✕ 닫기</button>
+      <div className="nx-glass">
+        <div className="nx-ttl">
+          <div className="nx-k"><b>기한 연장 요청</b>전체 대상자</div>
+          <div className="nx-tools">
+            {DASH_EXT_TABS.map(tab=>(
+              <button key={tab.key} className={"nx-pillbtn"+(extPanel===tab.key?" on":"")} onClick={()=>handleExtTabClick(tab.key)}>{tab.label}<b>{tab.count}</b></button>
+            ))}
+            <button className="nx-pillbtn" onClick={()=>setExtPanel(null)}>✕ 닫기</button>
           </div>
-          {extGroups.length===0&&<div style={{fontSize:13,color:"#bbb",textAlign:"center",padding:"12px 0"}}>해당 항목이 없습니다.</div>}
-          {extGroups.map(g=>(
-            <div key={g.empName+g.department} style={{background:"#fff",borderRadius:14,marginBottom:12,overflow:"hidden",boxShadow:"0 2px 10px rgba(30,50,120,.06)"}}>
-              <div style={{padding:"10px 16px",background:"#f8faff",borderBottom:"1px solid #f0f4fa",display:"flex",alignItems:"center",gap:10}}>
-                <span style={{fontSize:16}}>👤</span>
-                <span style={{fontWeight:700,fontSize:14,color:"#151c2e"}}>{g.empName}</span>
-                <span style={{fontSize:12,color:"#6b7a99"}}>{g.department}</span>
-                <Badge text={`${g.reqs.length}건`} color="#2563eb"/>
-              </div>
-              {g.reqs.map(r=>{
-                const si={pending:["⏳ 검토중","#F5A623"],approved:["✅ 승인됨","#27AE60"],rejected:["❌ 반려됨","#e5484d"]}[r.status];
-                return(<div key={r.id} style={{display:"flex",alignItems:"flex-start",gap:12,padding:"10px 16px",borderBottom:"1px solid #f4f7fa",flexWrap:"wrap"}}>
-                  <Badge text={si[0]} color={si[1]}/>
-                  <div style={{flex:1,minWidth:160}}>
-                    <div style={{fontWeight:600,fontSize:13,color:"#151c2e",marginBottom:2}}>{r.itemLabel}</div>
-                    <div style={{fontSize:12,color:"#6b7a99"}}>{fmtD(r.currentDue)} → {fmtD(r.currentDue+r.requestDays)} ({r.requestDays}일 연장)</div>
-                    <div style={{fontSize:12,color:"#66718c",fontStyle:"italic",marginTop:2}}>사유: {r.reason}</div>
-                    <div style={{fontSize:11,color:"#bbb",marginTop:1}}>{fmtDT(r.createdAt)}</div>
-                  </div>
-                </div>);
-              })}
-            </div>
-          ))}
         </div>
-      </div>
-    )}
-
-    {/* ── Relogin requests panel ── */}
-    {reloginPanel&&(
-      <div style={{background:"#f0f4ff",borderBottom:"2px solid #2563eb30"}}>
-        <div style={{maxWidth:1100,margin:"0 auto",padding:"14px 22px"}}>
-          <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:12}}>
-            <span style={{fontWeight:700,fontSize:13,color:"#2563eb"}}>🔓 재로그인 승인 요청</span>
-            <button onClick={()=>setReloginPanel(false)} style={{background:"transparent",border:"none",color:"#66718c",fontSize:12,cursor:"pointer",fontFamily:"inherit",fontWeight:600}}>✕ 닫기</button>
-          </div>
-          {reloginReqs.length===0&&<div style={{fontSize:13,color:"#bbb",textAlign:"center",padding:"12px 0"}}>요청이 없습니다.</div>}
-          {reloginReqs.map(r=>{
-            const si={pending:["⏳ 검토중","#F5A623"],approved:["✅ 승인됨","#27AE60"],rejected:["❌ 반려됨","#e5484d"]}[r.status];
-            return(
-              <div key={r.id} style={{background:"#fff",borderRadius:12,marginBottom:10,padding:"12px 16px",boxShadow:"0 2px 8px rgba(30,50,120,.06)",display:"flex",alignItems:"flex-start",gap:12,flexWrap:"wrap"}}>
+        {extGroups.length===0&&<div className="nx-empty">해당 항목이 없습니다.</div>}
+        {extGroups.map(g=>(
+          <div key={g.empName+g.department} style={{marginBottom:14}}>
+            <div style={{display:"flex",alignItems:"center",gap:10,margin:"0 6px 8px"}}>
+              <span style={{fontWeight:800,fontSize:14,color:"#2a2d33"}}>{g.empName}</span>
+              <span style={{fontSize:12,color:"#8a919e"}}>{g.department}</span>
+              <Badge text={`${g.reqs.length}건`} color="#2b8cff"/>
+            </div>
+            {g.reqs.map(r=>{
+              const si={pending:["검토중","#F5A623"],approved:["승인됨","#27AE60"],rejected:["반려됨","#e5484d"]}[r.status];
+              return(<div key={r.id} className="nx-panel-row">
                 <Badge text={si[0]} color={si[1]}/>
                 <div style={{flex:1,minWidth:160}}>
-                  <div style={{fontWeight:700,fontSize:14,color:"#151c2e"}}>{r.empName} <span style={{fontWeight:400,fontSize:12,color:"#66718c"}}>{r.department} · {r.position}</span></div>
-                  <div style={{fontSize:12,color:"#2563eb",marginTop:2}}>{r.type==="on"?"입사자 온보딩":"퇴사자 오프보딩"}</div>
-                  <div style={{fontSize:13,color:"#4a5568",marginTop:4,fontStyle:"italic"}}>"{r.reason}"</div>
-                  <div style={{fontSize:11,color:"#bbb",marginTop:3}}>{fmtDT(r.createdAt)}</div>
+                  <div style={{fontWeight:700,fontSize:13,color:"#2a2d33",marginBottom:2}}>{r.itemLabel}</div>
+                  <div style={{fontSize:12,color:"#6b7a99"}}>{fmtD(r.currentDue)} → {fmtD(r.currentDue+r.requestDays)} ({r.requestDays}일 연장)</div>
+                  <div style={{fontSize:12,color:"#66718c",fontStyle:"italic",marginTop:2}}>사유: {r.reason}</div>
+                  <div style={{fontSize:11,color:"#bbb",marginTop:1}}>{fmtDT(r.createdAt)}</div>
                 </div>
-                {r.status==="pending"&&(
-                  <div style={{display:"flex",gap:6,alignSelf:"center"}}>
-                    <SBtn onClick={()=>approveRelogin(r)} bg="#27AE60" color="#fff" hoverBg="#1e9655" style={{fontSize:12,padding:"5px 12px"}}>승인</SBtn>
-                    <SBtn onClick={()=>rejectRelogin(r)} bg="#f4f7fb" color="#e5484d" hoverBg="#fff0f0" style={{fontSize:12,padding:"5px 12px"}}>반려</SBtn>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
+              </div>);
+            })}
+          </div>
+        ))}
       </div>
     )}
 
-    <div style={{maxWidth:1100,margin:"0 auto",padding:"22px 14px"}}>
-      {activeTab==="onboarding"&&employees.length>0&&(
-        <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(185px,1fr))",gap:12,marginBottom:20}}>
-          {[{label:"전체 입사자",value:employees.length,red:false,icon:"👥"},
-            {label:"완료",value:employees.filter(e=>calcProgress(checksMap[e.id]||{},tplOf(e)).pct===100).length,red:false,icon:"✅",st:"완료"},
-            {label:"진행 중",value:employees.filter(e=>{const p=calcProgress(checksMap[e.id]||{},tplOf(e)).pct;return p>0&&p<100;}).length,red:false,icon:"🔄",st:"진행중"},
-            {label:"미시작",value:employees.filter(e=>calcProgress(checksMap[e.id]||{},tplOf(e)).pct===0).length,red:true,icon:"⚠️"},
-          ].map(c=>(
-            <div key={c.label} onClick={c.st?()=>setStatusModal({tab:"on",status:c.st}):undefined}
-              style={{background:"#fff",borderRadius:14,padding:"18px 20px",boxShadow:"0 2px 12px rgba(30,50,120,.07)",
-                cursor:c.st?"pointer":"default",userSelect:c.st?"none":"auto"}}>
-              <div style={{fontSize:20,marginBottom:6}}>{c.icon}</div>
-              <div style={{fontSize:26,fontWeight:800,color:c.red?"#e5484d":"#3a3a4a"}}>{c.value}</div>
-              <div style={{fontSize:13,color:"#b0b8c8",fontWeight:500,marginTop:2}}>{c.label}</div>
-              {c.st&&<div style={{fontSize:10,color:"#c5cbe0",marginTop:4,fontWeight:600}}>클릭 → 명단 보기</div>}
-            </div>
-          ))}
+    {/* ── 재로그인 승인 요청 ── */}
+    {reloginPanel&&(
+      <div className="nx-glass">
+        <div className="nx-ttl">
+          <div className="nx-k"><b>재로그인 승인 요청</b>{reloginReqs.length}건</div>
+          <button className="nx-pillbtn" onClick={()=>setReloginPanel(false)}>✕ 닫기</button>
         </div>
-      )}
-      {activeTab==="offboarding"&&offEmps.length>0&&(
-        <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(185px,1fr))",gap:12,marginBottom:20}}>
-          {[{label:"전체 퇴사자",value:offEmps.length,red:false,icon:"🚪"},
-            {label:"처리 완료",value:offEmps.filter(e=>calcProgress(offChecksMap[e.id]||{},offTplOf(e)).pct===100).length,red:false,icon:"✅",st:"완료"},
-            {label:"진행 중",value:offEmps.filter(e=>{const p=calcProgress(offChecksMap[e.id]||{},offTplOf(e)).pct;return p>0&&p<100;}).length,red:false,icon:"🔄",st:"진행중"},
-            {label:"미시작",value:offEmps.filter(e=>calcProgress(offChecksMap[e.id]||{},offTplOf(e)).pct===0).length,red:true,icon:"⏳"},
-          ].map(c=>(
-            <div key={c.label} onClick={c.st?()=>setStatusModal({tab:"off",status:c.st}):undefined}
-              style={{background:"#fff",borderRadius:14,padding:"18px 20px",boxShadow:"0 2px 12px rgba(30,50,120,.07)",
-                cursor:c.st?"pointer":"default",userSelect:c.st?"none":"auto"}}>
-              <div style={{fontSize:20,marginBottom:6}}>{c.icon}</div>
-              <div style={{fontSize:26,fontWeight:800,color:c.red?"#e5484d":"#3a3a4a"}}>{c.value}</div>
-              <div style={{fontSize:13,color:"#b0b8c8",fontWeight:500,marginTop:2}}>{c.label}</div>
-              {c.st&&<div style={{fontSize:10,color:"#c5cbe0",marginTop:4,fontWeight:600}}>클릭 → 명단 보기</div>}
+        {reloginReqs.length===0&&<div className="nx-empty">요청이 없습니다.</div>}
+        {reloginReqs.map(r=>{
+          const si={pending:["검토중","#F5A623"],approved:["승인됨","#27AE60"],rejected:["반려됨","#e5484d"]}[r.status];
+          return(
+            <div key={r.id} className="nx-panel-row">
+              <Badge text={si[0]} color={si[1]}/>
+              <div style={{flex:1,minWidth:160}}>
+                <div style={{fontWeight:700,fontSize:14,color:"#2a2d33"}}>{r.empName} <span style={{fontWeight:400,fontSize:12,color:"#66718c"}}>{r.department} · {r.position}</span></div>
+                <div style={{fontSize:12,color:"#2b8cff",marginTop:2}}>{r.type==="on"?"입사자 온보딩":"퇴사자 오프보딩"}</div>
+                <div style={{fontSize:13,color:"#4a5568",marginTop:4,fontStyle:"italic"}}>"{r.reason}"</div>
+                <div style={{fontSize:11,color:"#bbb",marginTop:3}}>{fmtDT(r.createdAt)}</div>
+              </div>
+              {r.status==="pending"&&(
+                <div style={{display:"flex",gap:6,alignSelf:"center"}}>
+                  <button className="nx-btn p" onClick={()=>approveRelogin(r)}>승인</button>
+                  <button className="nx-btn d" onClick={()=>rejectRelogin(r)}>반려</button>
+                </div>
+              )}
             </div>
-          ))}
-        </div>
-      )}
+          );
+        })}
+      </div>
+    )}
 
-      {/* ── 통계 탭: 채용 대시보드 통계와 같은 문법 (KPI 타일 + 꺾은선 그래프 + 순위 막대 + 표) ── */}
-      {activeTab==="stats"&&(()=>{
-        const ym=d=>String(d||"").slice(0,7), yy=d=>String(d||"").slice(0,4);
-        const now=new Date();
-        const months=[];
-        for(let i=11;i>=0;i--){const d=new Date(now.getFullYear(),now.getMonth()-i,1);months.push(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`);}
-        const joinM=months.map(m=>employees.filter(e=>ym(e.joinDate)===m).length);
-        const leaveM=months.map(m=>offEmps.filter(e=>ym(e.leaveDate)===m).length);
-        const years=[...new Set([...employees.map(e=>yy(e.joinDate)),...offEmps.map(e=>yy(e.leaveDate))])].filter(Boolean).sort();
-        const base=parseInt(headcount,10)||0;
-        const rate=n=>base>0?((n/base)*100).toFixed(1)+"%":"—";
-        const thisYear=String(now.getFullYear());
-        const joinY=employees.filter(e=>yy(e.joinDate)===thisYear).length;
-        const leaveY=offEmps.filter(e=>yy(e.leaveDate)===thisYear).length;
-        const grp=(list,key)=>{const m={};list.forEach(e=>{const k=String(e[key]||"미정").trim()||"미정";m[k]=(m[k]||0)+1;});return Object.entries(m).map(([name,n])=>({name,n}));};
-        const deptJoin=grp(employees,"department").sort((a,b)=>b.n-a.n);
-        const deptLeave=grp(offEmps,"department").sort((a,b)=>b.n-a.n);
-        const posSort=(a,b)=>rankOfPos(a.name)-rankOfPos(b.name)||b.n-a.n;
-        const posJoin=grp(employees,"position").sort(posSort);
-        const posLeave=grp(offEmps,"position").sort(posSort);
-        const card={background:"#fff",border:"1px solid #e3e9f2",borderRadius:14,padding:"16px 18px",boxShadow:"0 1px 3px rgba(23,28,55,.07)",marginBottom:14};
-        const h3={fontSize:14.5,fontWeight:800,color:"#151c2e",margin:"0 0 4px",letterSpacing:"-.2px"};
-        const sub={fontSize:11.5,color:"#66718c",marginBottom:12,lineHeight:1.6};
-        const colTitle=c=>({fontSize:12.5,fontWeight:800,color:c,margin:"0 0 6px"});
-        const JOIN_BAR="linear-gradient(90deg,#2563eb,#38bdf8)", LEAVE_BAR="linear-gradient(90deg,#e84c8b,#f07ab0)";
-        const joinBadge={badgeColor:"#1e4fd8",badgeBg:"#e3edff",badgeLine:"#b9d0f7"};
-        const leaveBadge={badgeColor:"#c2366f",badgeBg:"#fdf0f6",badgeLine:"#f7cfe0"};
-        return(<div>
-          <div style={card}>
-            <div style={{display:"flex",alignItems:"flex-start",justifyContent:"space-between",flexWrap:"wrap",gap:10}}>
-              <div>
-                <h3 style={h3}>{thisYear}년 한눈에 보기</h3>
-                <div style={sub}>이 사이트에 등록된 입·퇴사자 기준 · 비율 = 인원수 ÷ 기준 인원</div>
-              </div>
-              <div style={{display:"flex",alignItems:"center",gap:7,flexWrap:"wrap"}}>
-                <span style={{fontSize:12,fontWeight:700,color:"#66718c"}}>기준 인원</span>
-                <input type="number" value={headcount} onChange={e=>setHeadcount(e.target.value)} placeholder="예: 233"
-                  style={{width:84,padding:"7px 10px",borderRadius:10,border:"1.5px solid #e3e9f2",fontSize:13,fontFamily:"inherit",outline:"none"}}/>
-                <span style={{fontSize:12,color:"#66718c"}}>명</span>
-                <SBtn onClick={async()=>{await save("stats_headcount",parseInt(headcount,10)||0,true);toast("기준 인원을 저장했습니다.","success");}} bg="#2563eb" color="#fff" style={{padding:"7px 14px",borderRadius:10}}>저장</SBtn>
-              </div>
-            </div>
-            <div style={{display:"flex",gap:10,flexWrap:"wrap",marginTop:6}}>
-              <Kpi v={`${joinY}명`} l={`${thisYear}년 입사`} color="#2563eb" onDbl={()=>setKpiModal("join")}/>
-              <Kpi v={rate(joinY)} l="입사율" color="#2563eb" onDbl={()=>setKpiModal("join")}/>
-              <Kpi v={`${leaveY}명`} l={`${thisYear}년 퇴사`} color="#e5484d" onDbl={()=>setKpiModal("leave")}/>
-              <Kpi v={rate(leaveY)} l="퇴사율" color="#e5484d" onDbl={()=>setKpiModal("leave")}/>
-              <Kpi v={`${joinY-leaveY>=0?"+":""}${joinY-leaveY}명`} l="순증감" color={joinY-leaveY>=0?"#2f9e44":"#e5484d"} onDbl={()=>setKpiModal("net")}/>
-            </div>
+    {activeTab==="onboarding"&&listPage(false)}
+    {activeTab==="offboarding"&&listPage(true)}
+
+    {/* ── 통계: 요약 카드 + 꺾은선 그래프 + 순위 막대 + 연간 표 ── */}
+    {activeTab==="stats"&&(()=>{
+      const ym=d=>String(d||"").slice(0,7), yy=d=>String(d||"").slice(0,4);
+      const now=new Date();
+      const months=[];
+      for(let i=11;i>=0;i--){const d=new Date(now.getFullYear(),now.getMonth()-i,1);months.push(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`);}
+      const joinM=months.map(m=>employees.filter(e=>ym(e.joinDate)===m).length);
+      const leaveM=months.map(m=>offEmps.filter(e=>ym(e.leaveDate)===m).length);
+      const years=[...new Set([...employees.map(e=>yy(e.joinDate)),...offEmps.map(e=>yy(e.leaveDate))])].filter(Boolean).sort();
+      const base=parseInt(headcount,10)||0;
+      const rate=n=>base>0?((n/base)*100).toFixed(1)+"%":"—";
+      const thisYear=String(now.getFullYear());
+      const joinY=employees.filter(e=>yy(e.joinDate)===thisYear).length;
+      const leaveY=offEmps.filter(e=>yy(e.leaveDate)===thisYear).length;
+      const grp=(list,key)=>{const m={};list.forEach(e=>{const k=String(e[key]||"미정").trim()||"미정";m[k]=(m[k]||0)+1;});return Object.entries(m).map(([name,n])=>({name,n}));};
+      const deptJoin=grp(employees,"department").sort((a,b)=>b.n-a.n);
+      const deptLeave=grp(offEmps,"department").sort((a,b)=>b.n-a.n);
+      const posSort=(a,b)=>rankOfPos(a.name)-rankOfPos(b.name)||b.n-a.n;
+      const posJoin=grp(employees,"position").sort(posSort);
+      const posLeave=grp(offEmps,"position").sort(posSort);
+      const JOIN_BAR="linear-gradient(90deg,#6bb1ff,#2b8cff)", LEAVE_BAR="linear-gradient(90deg,#f7a3c4,#e84c8b)";
+      const joinBadge={badgeColor:"#1f6fe0",badgeBg:"#eaf2ff",badgeLine:"#cfe1fb"};
+      const leaveBadge={badgeColor:"#c2366f",badgeBg:"#fdf0f6",badgeLine:"#f7cfe0"};
+      const net=joinY-leaveY;
+      return(<div className="nx-page" key="stats">
+        <NxHead chip="Insight" title="통계" capT="Join &amp; Leave Trend"
+          cap={<>{thisYear}년 입사·퇴사 흐름을 한눈에 봅니다.<br/>카드를 누르거나 그래프의 달을 두 번 누르면 명단이 열립니다.</>}>
+          <div className="nx-cards">
+            <NxCard icon={NXI.users} bg="#eaf2ff" n={joinY} l={`${thisYear}년 입사`} hint={`입사율 ${rate(joinY)} · 클릭 → 명단`} onClick={()=>setKpiModal("join")}/>
+            <NxCard icon={NXI.leave} bg="#ffe9f1" n={leaveY} l={`${thisYear}년 퇴사`} hint="클릭 → 명단 보기" onClick={()=>setKpiModal("leave")}/>
+            <NxCard icon={NXI.updown} bg="#eef3f8" n={`${net>=0?"+":""}${net}`} l="순증감" color={net>=0?"#2b8cff":"#ef5350"} hint="클릭 → 명단 보기" onClick={()=>setKpiModal("net")}/>
+            <NxCard icon={NXI.pct} bg="#efeaff" n={rate(leaveY)} l="퇴사율" hint="클릭 → 명단 보기" onClick={()=>setKpiModal("leave")}/>
           </div>
-          <div style={card}>
-            <h3 style={h3}>월간 입·퇴사 추이</h3>
-            <div style={sub}>최근 12개월 — 마우스를 올리면 그 달의 인원수와 비율이, <b>두 번 누르면 그 달의 명단</b>이 보입니다</div>
+        </NxHead>
+        <div className="nx-two">
+          <div className="nx-glass">
+            <p className="nx-sub-t">월간 입·퇴사 추이</p>
+            <p className="nx-sub-d">최근 12개월 — 마우스를 올리면 그 달의 인원수와 비율이, <b>두 번 누르면 그 달의 명단</b>이 보입니다</p>
             <LineChartSvg labels={months.map(m=>m.slice(2))}
               onMonthDbl={i=>setMonthModal(months[i])}
               series={[
-                {name:"입사",color:"#2563eb",values:joinM,rates:base>0?joinM.map(rate):null},
+                {name:"입사",color:"#2b8cff",values:joinM,rates:base>0?joinM.map(rate):null},
                 {name:"퇴사",color:"#e84c8b",values:leaveM,rates:base>0?leaveM.map(rate):null},
               ]}/>
           </div>
-          <div style={card}>
-            <h3 style={h3}>부서별 입·퇴사</h3>
-            <div style={sub}>전체 기간 기준 · % = 기준 인원 대비</div>
-            <div style={{display:"flex",gap:24,flexWrap:"wrap"}}>
-              <div style={{flex:"1 1 300px",minWidth:0}}>
-                <div style={colTitle("#2563eb")}>입사</div>
-                <RankRows rows={deptJoin} bar={JOIN_BAR} base={base} {...joinBadge}/>
-              </div>
-              <div style={{flex:"1 1 300px",minWidth:0}}>
-                <div style={colTitle("#e84c8b")}>퇴사</div>
-                <RankRows rows={deptLeave} bar={LEAVE_BAR} base={base} {...leaveBadge}/>
-              </div>
-            </div>
-          </div>
-          <div style={card}>
-            <h3 style={h3}>직급별 입·퇴사</h3>
-            <div style={sub}>낮은 직급부터 · 전체 기간 기준 · % = 기준 인원 대비</div>
-            <div style={{display:"flex",gap:24,flexWrap:"wrap"}}>
-              <div style={{flex:"1 1 300px",minWidth:0}}>
-                <div style={colTitle("#2563eb")}>입사</div>
-                <RankRows rows={posJoin} bar={JOIN_BAR} base={base} {...joinBadge}/>
-              </div>
-              <div style={{flex:"1 1 300px",minWidth:0}}>
-                <div style={colTitle("#e84c8b")}>퇴사</div>
-                <RankRows rows={posLeave} bar={LEAVE_BAR} base={base} {...leaveBadge}/>
-              </div>
-            </div>
-          </div>
-          <div style={{...card,padding:0,overflow:"hidden"}}>
-            <div style={{padding:"15px 18px 11px"}}>
-              <h3 style={h3}>연간 입·퇴사율</h3>
-              <div style={{...sub,marginBottom:0}}>연도별 인원수와 기준 인원 대비 비율</div>
-            </div>
-            <table style={{width:"100%",borderCollapse:"collapse",fontSize:14}}>
-              <thead><tr style={{background:"#f8faff"}}>
-                {["연도","입사","입사율","퇴사","퇴사율","순증감"].map(h=>
-                  <th key={h} style={{padding:"10px 13px",textAlign:"center",fontSize:11,fontWeight:700,color:"#66718c"}}>{h}</th>)}
-              </tr></thead>
-              <tbody>
-                {years.map(y=>{
-                  const j=employees.filter(e=>yy(e.joinDate)===y).length;
-                  const l=offEmps.filter(e=>yy(e.leaveDate)===y).length;
-                  return(<tr key={y} style={{borderBottom:"1px solid #f0f4fa"}}>
-                    <td style={{padding:"11px",textAlign:"center",fontWeight:700,color:"#151c2e"}}>{y}년</td>
-                    <td style={{padding:"11px",textAlign:"center",color:"#2563eb",fontWeight:700}}>{j}명</td>
-                    <td style={{padding:"11px",textAlign:"center",color:"#2563eb"}}>{rate(j)}</td>
-                    <td style={{padding:"11px",textAlign:"center",color:"#e84c8b",fontWeight:700}}>{l}명</td>
-                    <td style={{padding:"11px",textAlign:"center",color:"#e84c8b"}}>{rate(l)}</td>
-                    <td style={{padding:"11px",textAlign:"center",fontWeight:700,color:j-l>=0?"#2f9e44":"#e5484d"}}>{j-l>=0?"+":""}{j-l}명</td>
-                  </tr>);
-                })}
-                {years.length===0&&<tr><td colSpan={6} style={{padding:26,textAlign:"center",color:"#66718c",fontSize:13}}>데이터가 없습니다.</td></tr>}
-              </tbody>
-            </table>
-          </div>
-        </div>);
-      })()}
-
-      {activeTab==="onboarding"&&<div style={{background:"#fff",borderRadius:16,boxShadow:"0 2px 14px rgba(30,50,120,.07)",overflow:"hidden"}}>
-        <div style={{padding:"13px 18px",borderBottom:"1px solid #f0f4fa",display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:10}}>
-          <span style={{fontWeight:700,fontSize:15,color:"#151c2e"}}>입사자 현황</span>
-          <div style={{display:"flex",gap:9,alignItems:"center",flexWrap:"wrap"}}>
-            <span style={{fontSize:11,color:"#66718c"}}>⠿ 끌기 → 순서 변경 · 행 더블클릭 → 상세보기 · 완료 인원은 위 '완료' 카드</span>
-            <select value={filterDept} onChange={e=>setFilterDept(e.target.value)} style={{padding:"5px 10px",borderRadius:8,border:"1.5px solid #e3e9f2",fontSize:13,color:"#151c2e",outline:"none"}}>
-              {depts.map(d=><option key={d}>{d}</option>)}
-            </select>
-            <select value={filterStatus} onChange={e=>setFilterStatus(e.target.value)} style={{padding:"5px 10px",borderRadius:8,border:"1.5px solid #e3e9f2",fontSize:13,color:"#151c2e",outline:"none"}}>
-              {["전체","진행중","미시작"].map(s=><option key={s}>{s}</option>)}
-            </select>
+          <div className="nx-glass">
+            <p className="nx-sub-t">부서별 입사</p>
+            <p className="nx-sub-d">전체 기간 기준 · % = 기준 인원 대비</p>
+            <RankRows rows={deptJoin} bar={JOIN_BAR} base={base} {...joinBadge}/>
           </div>
         </div>
-        {loading?(
-          <div style={{padding:44,textAlign:"center",color:"#66718c"}}>불러오는 중...</div>
-        ):employees.length===0?(
-          <div style={{padding:60,textAlign:"center",color:"#66718c"}}>
-            <div style={{fontSize:38,marginBottom:10}}>📭</div>
-            <div style={{fontWeight:700,fontSize:15,marginBottom:5}}>등록된 입사자가 없습니다</div>
-            <div style={{fontSize:13}}>상단 [＋ 입사자] 버튼을 눌러 추가하세요</div>
+        <div className="nx-three">
+          <div className="nx-glass">
+            <p className="nx-sub-t">부서별 퇴사</p>
+            <p className="nx-sub-d">전체 기간 기준 · % = 기준 인원 대비</p>
+            <RankRows rows={deptLeave} bar={LEAVE_BAR} base={base} {...leaveBadge}/>
           </div>
-        ):(
-          <div style={{overflowX:"auto"}}>
-            <style>{DRAG_CSS}</style>
-            <table style={{width:"100%",borderCollapse:"collapse",fontSize:14}}>
-              <thead>
-                <tr style={{background:"#f8faff"}}>
-                  {orderTh(sortOn,setSortOn,empOrder)}
-                  {sortableTh([{h:"사번",k:"empId"},{h:"성명",k:"name"},{h:"부서",k:"department"},{h:"직급",k:"position"},
-                    {h:"입사일",k:"joinDate"},{h:"경과일",k:"elapsed"},{h:"완료율",k:"pct"},{h:"상태",k:"status"},{h:"액션",k:null}],sortOn,setSortOn)}
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map(emp=>{
-                  const {pct}=calcProgress(checksMap[emp.id]||{},tplOf(emp));
-                  const elapsed=daysBetween(emp.joinDate);
-                  const sc=pct===100?"#27AE60":pct===0?"#e5484d":"#F5A623";
-                  const st=pct===100?"완료":pct===0?"미시작":"진행중";
-                  const empExtPending=allExtReqs.filter(r=>r.empId===emp.id&&r.status==="pending").length;
-                  return(<tr key={emp.id} onClick={()=>handleRowClick(emp)}
-                    className={rowCls(emp)}
-                    data-emp-id={emp.id}
-                    style={{borderBottom:"1px solid #f0f4fa",cursor:"pointer",transition:"background .15s"}}
-                    onMouseEnter={e=>e.currentTarget.style.background="#f8faff"}
-                    onMouseLeave={e=>e.currentTarget.style.background="transparent"}>
-                    {handleTd(emp,false)}
-                    <td style={{padding:"12px 13px",color:"#66718c",textAlign:"center",fontSize:12}}>{emp.empId||"-"}</td>
-                    <td style={{padding:"12px 13px",fontWeight:700,color:"#151c2e",textAlign:"center"}}>
-                      <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:6}}>
-                        {emp.name}
-                        {empExtPending>0&&<Badge text={`연장요청 ${empExtPending}`} color="#F5A623"/>}
-                      </div>
-                    </td>
-                    <td style={{padding:"12px 13px",color:"#4a5568",textAlign:"center"}}>{emp.department}</td>
-                    <td style={{padding:"12px 13px",color:"#4a5568",textAlign:"center"}}>{emp.position}</td>
-                    <td style={{padding:"12px 13px",color:"#4a5568",textAlign:"center"}}>{emp.joinDate}</td>
-                    <td style={{padding:"12px 13px",color:"#4a5568",textAlign:"center"}}>{elapsed}일</td>
-                    <td style={{padding:"12px 13px",textAlign:"center"}}>
-                      <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:6}}>
-                        <div style={{flex:1,height:6,background:"#e8ecf0",borderRadius:3,minWidth:64}}>
-                          <div style={{height:"100%",width:`${pct}%`,background:sc,borderRadius:3,transition:"width .4s"}}/>
-                        </div>
-                        <span style={{fontSize:12,fontWeight:700,color:sc,minWidth:30}}>{pct}%</span>
-                      </div>
-                    </td>
-                    <td style={{padding:"12px 13px",textAlign:"center"}}><Badge text={st} color={sc}/></td>
-                    <td style={{padding:"12px 13px",textAlign:"center"}}>
-                      <div style={{display:"flex",justifyContent:"center",gap:5}}>
-                        <SBtn onClick={e=>{e.stopPropagation();selectEditTarget(emp);setJoinModal(true);}} bg="#f0f4ff" color="#2563eb" style={{border:"1px solid #d5defc"}}>✏️ 수정</SBtn>
-                        <SBtn onClick={e=>{e.stopPropagation();deleteEmployee(emp.id);}} bg="#f4f7fb" color="#66718c" style={{border:"1px solid #e3e9f2"}}>삭제</SBtn>
-                      </div>
-                    </td>
-                  </tr>);
-                })}
-                {filtered.length===0&&<tr><td colSpan={10} style={{padding:28,textAlign:"center",color:"#66718c",fontSize:13}}>{filterDept==="전체"&&filterStatus==="전체"?"진행 중인 입사자가 없습니다. 완료된 인원은 위 '완료' 카드를 눌러 확인하세요.":"필터 조건에 맞는 사원이 없습니다."}</td></tr>}
-              </tbody>
-            </table>
+          <div className="nx-glass">
+            <p className="nx-sub-t">직급별 입사</p>
+            <p className="nx-sub-d">낮은 직급부터 · 전체 기간 기준</p>
+            <RankRows rows={posJoin} bar={JOIN_BAR} base={base} {...joinBadge}/>
           </div>
-        )}
-      </div>}
+          <div className="nx-glass">
+            <p className="nx-sub-t">직급별 퇴사</p>
+            <p className="nx-sub-d">낮은 직급부터 · 전체 기간 기준</p>
+            <RankRows rows={posLeave} bar={LEAVE_BAR} base={base} {...leaveBadge}/>
+          </div>
+        </div>
+        <div className="nx-glass">
+          <div className="nx-ttl">
+            <div className="nx-k"><b>연간 입·퇴사율</b>비율 = 인원수 ÷ 기준 인원</div>
+            <div className="nx-tools">
+              <span className="nx-hint">기준 인원</span>
+              <input className="nx-num" type="number" value={headcount} onChange={e=>setHeadcount(e.target.value)} placeholder="예: 233"/>
+              <span className="nx-hint">명</span>
+              <button className="nx-plus" style={{padding:"0 20px"}} onClick={async()=>{await save("stats_headcount",parseInt(headcount,10)||0,true);toast("기준 인원을 저장했습니다.","success");}}>저장</button>
+            </div>
+          </div>
+          <div className="nx-thead nx-ygrid" style={{padding:"8px 26px"}}>
+            {["연도","입사","입사율","퇴사","퇴사율","순증감"].map(h=><span key={h}>{h}</span>)}
+          </div>
+          {years.map(y=>{
+            const j=employees.filter(e=>yy(e.joinDate)===y).length;
+            const l=offEmps.filter(e=>yy(e.leaveDate)===y).length;
+            return(<div key={y} className="nx-row flat nx-ygrid" style={{padding:"0 26px"}}>
+              <div className="nm">{y}년</div>
+              <div style={{color:"#2b8cff",fontWeight:700}}>{j}명</div>
+              <div style={{color:"#2b8cff"}}>{rate(j)}</div>
+              <div style={{color:"#e84c8b",fontWeight:700}}>{l}명</div>
+              <div style={{color:"#e84c8b"}}>{rate(l)}</div>
+              <div style={{fontWeight:800,color:j-l>=0?"#22b07d":"#ef5350"}}>{j-l>=0?"+":""}{j-l}명</div>
+            </div>);
+          })}
+          {years.length===0&&<div className="nx-empty">데이터가 없습니다.</div>}
+        </div>
+      </div>);
+    })()}
 
-      {/* ── 퇴사자 테이블 ── */}
-      {activeTab==="offboarding"&&(()=>{
-        const offDepts=["전체",...new Set(offEmps.map(e=>e.department))];
-        const offFiltered=offEmps.filter(e=>{
-          const p=calcProgress(offChecksMap[e.id]||{},offTplOf(e));
-          if(p.pct===100)return false; // 처리 완료된 사람은 목록에서 빼고 위 '처리 완료' 카드에서 본다 (자료는 그대로 보존)
-          const ok=filterOffStatus==="전체"||(filterOffStatus==="진행중"&&p.pct>0&&p.pct<100)||(filterOffStatus==="미시작"&&p.pct===0);
-          return(filterOffDept==="전체"||e.department===filterOffDept)&&ok;
-        }).sort((a,b)=>cmpEmp(a,b,sortOff,true));
-        return(<div style={{background:"#fff",borderRadius:16,boxShadow:"0 2px 14px rgba(30,50,120,.07)",overflow:"hidden"}}>
-          <div style={{padding:"13px 18px",borderBottom:"1px solid #f0f4fa",display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:10}}>
-            <span style={{fontWeight:700,fontSize:15,color:"#151c2e"}}>퇴사자 현황</span>
-            <div style={{display:"flex",gap:9,alignItems:"center",flexWrap:"wrap"}}>
-              <span style={{fontSize:11,color:"#66718c"}}>⠿ 끌기 → 순서 변경 · 행 더블클릭 → 상세보기 · 완료 인원은 위 '처리 완료' 카드</span>
-              <select value={filterOffDept} onChange={e=>setFilterOffDept(e.target.value)} style={{padding:"5px 10px",borderRadius:8,border:"1.5px solid #e3e9f2",fontSize:13,color:"#151c2e",outline:"none",fontFamily:"inherit"}}>
-                {offDepts.map(d=><option key={d}>{d}</option>)}
-              </select>
-              <select value={filterOffStatus} onChange={e=>setFilterOffStatus(e.target.value)} style={{padding:"5px 10px",borderRadius:8,border:"1.5px solid #e3e9f2",fontSize:13,color:"#151c2e",outline:"none",fontFamily:"inherit"}}>
-                {["전체","진행중","미시작"].map(s=><option key={s}>{s}</option>)}
-              </select>
-            </div>
-          </div>
-          {loading?(
-            <div style={{padding:44,textAlign:"center",color:"#66718c"}}>불러오는 중...</div>
-          ):offEmps.length===0?(
-            <div style={{padding:60,textAlign:"center",color:"#66718c"}}>
-              <div style={{fontSize:38,marginBottom:10}}>🚪</div>
-              <div style={{fontWeight:700,fontSize:15,marginBottom:5}}>등록된 퇴사자가 없습니다</div>
-              <div style={{fontSize:13}}>상단 [＋ 퇴사자 등록] 버튼을 눌러 추가하세요</div>
-            </div>
-          ):(
-            <div style={{overflowX:"auto"}}>
-              <style>{DRAG_CSS}</style>
-              <table style={{width:"100%",borderCollapse:"collapse",fontSize:14}}>
-                <thead>
-                  <tr style={{background:"#f8faff"}}>
-                    {orderTh(sortOff,setSortOff,offOrder)}
-                    {sortableTh([{h:"사번",k:"empId"},{h:"성명",k:"name"},{h:"부서",k:"department"},{h:"직급",k:"position"},
-                      {h:"퇴사일",k:"leaveDate"},{h:"경과일",k:"elapsed"},{h:"완료율",k:"pct"},{h:"상태",k:"status"},{h:"액션",k:null}],sortOff,setSortOff)}
-                  </tr>
-                </thead>
-                <tbody>
-                  {offFiltered.map(emp=>{
-                    const {pct}=calcProgress(offChecksMap[emp.id]||{},offTplOf(emp));
-                    const elapsed=daysBetween(emp.leaveDate);
-                    const sc=pct===100?"#27AE60":pct===0?"#66718c":"#F5A623";
-                    const st=pct===100?"완료":pct===0?"미시작":"진행중";
-                    return(<tr key={emp.id} onClick={()=>handleOffRowClick(emp)}
-                      className={rowCls(emp)} data-emp-id={emp.id}
-                      style={{borderBottom:"1px solid #f0f4fa",cursor:"pointer",transition:"background .15s"}}
-                      onMouseEnter={e=>e.currentTarget.style.background="#f8faff"}
-                      onMouseLeave={e=>e.currentTarget.style.background="transparent"}>
-                      {handleTd(emp,true)}
-                      <td style={{padding:"12px 13px",color:"#66718c",textAlign:"center",fontSize:12}}>{emp.empId||"-"}</td>
-                      <td style={{padding:"12px 13px",fontWeight:700,color:"#151c2e",textAlign:"center"}}>{emp.name}</td>
-                      <td style={{padding:"12px 13px",color:"#4a5568",textAlign:"center"}}>{emp.department}</td>
-                      <td style={{padding:"12px 13px",color:"#4a5568",textAlign:"center"}}>{emp.position}</td>
-                      <td style={{padding:"12px 13px",color:"#4a5568",textAlign:"center"}}>{emp.leaveDate}</td>
-                      <td style={{padding:"12px 13px",color:"#4a5568",textAlign:"center"}}>{elapsed}일</td>
-                      <td style={{padding:"12px 13px",textAlign:"center"}}>
-                        <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:6}}>
-                          <div style={{flex:1,height:6,background:"#e8ecf0",borderRadius:3,minWidth:64}}>
-                            <div style={{height:"100%",width:`${pct}%`,background:sc,borderRadius:3,transition:"width .4s"}}/>
-                          </div>
-                          <span style={{fontSize:12,fontWeight:700,color:sc,minWidth:30}}>{pct}%</span>
-                        </div>
-                      </td>
-                      <td style={{padding:"12px 13px",textAlign:"center"}}><Badge text={st} color={sc}/></td>
-                      <td style={{padding:"12px 13px",textAlign:"center"}}>
-                        <div style={{display:"flex",justifyContent:"center",gap:5}}>
-                          <SBtn onClick={e=>{e.stopPropagation();openOffEdit(emp);}} bg="#fdf0f6" color="#e84c8b" style={{border:"1px solid #f7cfe0"}}>✏️ 수정</SBtn>
-                          <SBtn onClick={e=>{e.stopPropagation();deleteOffboardingEmployee(emp.id);}} bg="#f4f7fb" color="#66718c" style={{border:"1px solid #e3e9f2"}}>삭제</SBtn>
-                        </div>
-                      </td>
-                    </tr>);
-                  })}
-                  {offFiltered.length===0&&<tr><td colSpan={10} style={{padding:28,textAlign:"center",color:"#66718c",fontSize:13}}>{filterOffDept==="전체"&&filterOffStatus==="전체"?"진행 중인 퇴사자가 없습니다. 완료된 인원은 위 '처리 완료' 카드를 눌러 확인하세요.":"필터 조건에 맞는 사원이 없습니다."}</td></tr>}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>);
-      })()}
-    </div>
-
-    {/* ── 통계 '한눈에 보기' 더블클릭 상세 ── */}
+    {/* ── 통계 카드 클릭 상세 ── */}
     {kpiModal&&(()=>{
       const yy=d=>String(d||"").slice(0,4);
       const thisYear=String(new Date().getFullYear());
@@ -2556,34 +2489,13 @@ const filteredExt=allExtReqs.filter(r=>{
         :kpiModal==="leave"?`${thisYear}년 퇴사 (${leaves.length}명)`
         :`${thisYear}년 순증감 — 입사 ${joins.length} · 퇴사 ${leaves.length}`;
       return(
-        <Modal title={title} onClose={()=>setKpiModal(null)} width={620}>
-          <p style={{fontSize:12,color:"#66718c",margin:"0 0 10px"}}>행을 클릭하면 그 사람의 체크리스트 상세로 이동합니다.</p>
-          <div style={{maxHeight:400,overflowY:"auto"}}>
+        <Modal title={title} onClose={()=>setKpiModal(null)} width={680}>
+          <p style={{fontSize:12.5,color:"#8a919e",margin:"0 0 12px"}}>행을 클릭하면 그 사람의 체크리스트 상세로 이동합니다.</p>
+          <div className="nx-app" style={{minHeight:0}}>
             {sections.map(([label,rows,isOff])=>(
-              <div key={label} style={{marginBottom:12}}>
-                {sections.length>1&&<div style={{fontWeight:800,fontSize:13,color:isOff?"#e84c8b":"#2563eb",margin:"4px 0 6px"}}>{label} {rows.length}명</div>}
-                <div style={{border:"1.5px solid #eef1f8",borderRadius:12,overflow:"hidden"}}>
-                  <table style={{width:"100%",borderCollapse:"collapse",fontSize:13}}>
-                    <thead><tr style={{background:"#f8faff"}}>
-                      {["사번","성명","부서","직급",isOff?"퇴사일":"입사일"].map(h=>
-                        <th key={h} style={{padding:"9px 11px",textAlign:"center",fontSize:11,fontWeight:700,color:"#66718c",whiteSpace:"nowrap"}}>{h}</th>)}
-                    </tr></thead>
-                    <tbody>
-                      {rows.map(e=>(
-                        <tr key={e.id} onClick={()=>{setKpiModal(null);isOff?setSelectedOff(e):setSelected(e);}}
-                          style={{borderBottom:"1px solid #f0f4fa",cursor:"pointer"}}
-                          onMouseEnter={ev=>ev.currentTarget.style.background="#f8faff"}
-                          onMouseLeave={ev=>ev.currentTarget.style.background="transparent"}>
-                          <td style={{padding:"9px 11px",textAlign:"center",color:"#66718c",fontSize:12}}>{e.empId||"-"}</td>
-                          <td style={{padding:"9px 11px",textAlign:"center",fontWeight:700,color:"#151c2e"}}>{e.name}</td>
-                          <td style={{padding:"9px 11px",textAlign:"center",color:"#4a5568"}}>{e.department}</td>
-                          <td style={{padding:"9px 11px",textAlign:"center",color:"#4a5568"}}>{e.position}</td>
-                          <td style={{padding:"9px 11px",textAlign:"center",color:"#4a5568"}}>{isOff?e.leaveDate:e.joinDate}</td>
-                        </tr>))}
-                      {rows.length===0&&<tr><td colSpan={5} style={{padding:20,textAlign:"center",color:"#66718c",fontSize:12.5}}>해당하는 인원이 없습니다.</td></tr>}
-                    </tbody>
-                  </table>
-                </div>
+              <div key={label} style={{marginBottom:10}}>
+                {sections.length>1&&<div style={{fontWeight:800,fontSize:13,color:isOff?"#e84c8b":"#2b8cff",margin:"4px 6px 6px"}}>{label} {rows.length}명</div>}
+                <NxPeople rows={rows} isOff={isOff} onOpen={e=>{setKpiModal(null);if(isOff)setSelectedOff(e);else setSelected(e);}}/>
               </div>))}
           </div>
         </Modal>
@@ -2601,77 +2513,31 @@ const filteredExt=allExtReqs.filter(r=>{
       const sections=[["입사",joins,false],["퇴사",leaves,true]];
       return(
         <Modal title={`${연}년 ${parseInt(월,10)}월 — 입사 ${joins.length}명 · 퇴사 ${leaves.length}명`}
-          onClose={()=>setMonthModal(null)} width={620}>
-          <p style={{fontSize:12,color:"#66718c",margin:"0 0 10px"}}>행을 클릭하면 그 사람의 체크리스트 상세로 이동합니다.</p>
-          <div style={{maxHeight:400,overflowY:"auto"}}>
+          onClose={()=>setMonthModal(null)} width={680}>
+          <p style={{fontSize:12.5,color:"#8a919e",margin:"0 0 12px"}}>행을 클릭하면 그 사람의 체크리스트 상세로 이동합니다.</p>
+          <div className="nx-app" style={{minHeight:0}}>
             {sections.map(([label,rows,isOff])=>(
-              <div key={label} style={{marginBottom:12}}>
-                <div style={{fontWeight:800,fontSize:13,color:isOff?"#e84c8b":"#2563eb",margin:"4px 0 6px"}}>{label} {rows.length}명</div>
-                <div style={{border:"1.5px solid #eef1f8",borderRadius:12,overflow:"hidden"}}>
-                  <table style={{width:"100%",borderCollapse:"collapse",fontSize:13}}>
-                    <thead><tr style={{background:"#f8faff"}}>
-                      {["사번","성명","부서","직급",isOff?"퇴사일":"입사일"].map(h=>
-                        <th key={h} style={{padding:"9px 11px",textAlign:"center",fontSize:11,fontWeight:700,color:"#66718c",whiteSpace:"nowrap"}}>{h}</th>)}
-                    </tr></thead>
-                    <tbody>
-                      {rows.map(e=>(
-                        <tr key={e.id} onClick={()=>{setMonthModal(null);isOff?setSelectedOff(e):setSelected(e);}}
-                          style={{borderBottom:"1px solid #f0f4fa",cursor:"pointer"}}
-                          onMouseEnter={ev=>ev.currentTarget.style.background="#f8faff"}
-                          onMouseLeave={ev=>ev.currentTarget.style.background="transparent"}>
-                          <td style={{padding:"9px 11px",textAlign:"center",color:"#66718c",fontSize:12}}>{e.empId||"-"}</td>
-                          <td style={{padding:"9px 11px",textAlign:"center",fontWeight:700,color:"#151c2e"}}>{e.name}</td>
-                          <td style={{padding:"9px 11px",textAlign:"center",color:"#4a5568"}}>{e.department}</td>
-                          <td style={{padding:"9px 11px",textAlign:"center",color:"#4a5568"}}>{e.position}</td>
-                          <td style={{padding:"9px 11px",textAlign:"center",color:"#4a5568"}}>{isOff?e.leaveDate:e.joinDate}</td>
-                        </tr>))}
-                      {rows.length===0&&<tr><td colSpan={5} style={{padding:16,textAlign:"center",color:"#66718c",fontSize:12.5}}>이 달에는 없습니다.</td></tr>}
-                    </tbody>
-                  </table>
-                </div>
+              <div key={label} style={{marginBottom:10}}>
+                <div style={{fontWeight:800,fontSize:13,color:isOff?"#e84c8b":"#2b8cff",margin:"4px 6px 6px"}}>{label} {rows.length}명</div>
+                <NxPeople rows={rows} isOff={isOff} empty="이 달에는 없습니다." onOpen={e=>{setMonthModal(null);if(isOff)setSelectedOff(e);else setSelected(e);}}/>
               </div>))}
           </div>
         </Modal>
       );
     })()}
 
-    {/* ── 완료/진행 중 카드 더블클릭 상세 ── */}
+    {/* ── 완료/진행 중 카드 클릭 명단 ── */}
     {statusModal&&(()=>{
-      const isOff=statusModal.tab==="off";
-      const src=isOff?offEmps:employees;
-      const rows=src.filter(e=>{
-        const p=calcProgress((isOff?offChecksMap:checksMap)[e.id]||{},isOff?offTplOf(e):tplOf(e)).pct;
-        return statusModal.status==="완료"?p===100:(p>0&&p<100);
-      }).sort((a,b)=>(a.name||"").localeCompare(b.name||"","ko"));
-      const color=statusModal.status==="완료"?"#27AE60":"#F5A623";
+      const isOff=statusModal.tab==="off", isDone=statusModal.status==="완료";
+      const pctOf=isOff?pctOff:pctOn;
+      const rows=(isOff?offEmps:employees).filter(e=>{const p=pctOf(e);return isDone?p===100:(p>0&&p<100);})
+        .sort((a,b)=>(a.name||"").localeCompare(b.name||"","ko"));
       return(
-        <Modal title={`${isOff?"퇴사자":"입사자"} ${statusModal.status==="완료"?"✅ 완료":"🔄 진행 중"} (${rows.length}명)`}
-          onClose={()=>setStatusModal(null)} width={620}>
-          <p style={{fontSize:12,color:"#66718c",margin:"0 0 10px"}}>행을 더블클릭하면 그 사람의 체크리스트 상세로 이동합니다.{statusModal.status==="완료"?" 완료된 인원은 현황 목록에는 나오지 않고 여기에서만 보입니다.":""}</p>
-          <div style={{maxHeight:380,overflowY:"auto",border:"1.5px solid #eef1f8",borderRadius:12}}>
-            <table style={{width:"100%",borderCollapse:"collapse",fontSize:13}}>
-              <thead><tr style={{background:"#f8faff",position:"sticky",top:0}}>
-                {["사번","성명","부서","직급",isOff?"퇴사일":"입사일","완료율"].map(h=>
-                  <th key={h} style={{padding:"9px 11px",textAlign:"center",fontSize:11,fontWeight:700,color:"#66718c",whiteSpace:"nowrap"}}>{h}</th>)}
-              </tr></thead>
-              <tbody>
-                {rows.map(e=>{
-                  const p=calcProgress((isOff?offChecksMap:checksMap)[e.id]||{},isOff?offTplOf(e):tplOf(e)).pct;
-                  return(<tr key={e.id} onDoubleClick={()=>{setStatusModal(null);isOff?setSelectedOff(e):setSelected(e);}}
-                    style={{borderBottom:"1px solid #f0f4fa",cursor:"pointer",userSelect:"none"}}
-                    onMouseEnter={ev=>ev.currentTarget.style.background="#f8faff"}
-                    onMouseLeave={ev=>ev.currentTarget.style.background="transparent"}>
-                    <td style={{padding:"10px 11px",textAlign:"center",color:"#66718c",fontSize:12}}>{e.empId||"-"}</td>
-                    <td style={{padding:"10px 11px",textAlign:"center",fontWeight:700,color:"#151c2e"}}>{e.name}</td>
-                    <td style={{padding:"10px 11px",textAlign:"center",color:"#4a5568"}}>{e.department}</td>
-                    <td style={{padding:"10px 11px",textAlign:"center",color:"#4a5568"}}>{e.position}</td>
-                    <td style={{padding:"10px 11px",textAlign:"center",color:"#4a5568"}}>{isOff?e.leaveDate:e.joinDate}</td>
-                    <td style={{padding:"10px 11px",textAlign:"center",fontWeight:700,color}}>{p}%</td>
-                  </tr>);
-                })}
-                {rows.length===0&&<tr><td colSpan={6} style={{padding:24,textAlign:"center",color:"#66718c",fontSize:13}}>해당하는 인원이 없습니다.</td></tr>}
-              </tbody>
-            </table>
+        <Modal title={`${isOff?"퇴사자":"입사자"} ${isDone?(isOff?"처리 완료":"완료"):"진행 중"} (${rows.length}명)`}
+          onClose={()=>setStatusModal(null)} width={680}>
+          <p style={{fontSize:12.5,color:"#8a919e",margin:"0 0 12px",lineHeight:1.6}}>행을 더블클릭하면 그 사람의 체크리스트 상세로 이동합니다.{isDone?" 완료된 인원은 현황 목록에는 나오지 않고 여기에서만 보입니다.":""}</p>
+          <div className="nx-app" style={{minHeight:0}}>
+            <NxPeople rows={rows} isOff={isOff} pctOf={pctOf} dbl onOpen={e=>{setStatusModal(null);if(isOff)setSelectedOff(e);else setSelected(e);}}/>
           </div>
         </Modal>
       );
@@ -2679,7 +2545,7 @@ const filteredExt=allExtReqs.filter(r=>{
 
     {/* ── 퇴사자 정보 변경 (행의 ✏️ 버튼) ── */}
     {offEditTarget&&(
-      <Modal title={`✏️ ${offEditTarget.name} 정보 변경`} onClose={()=>setOffEditTarget(null)} titleColor="#e84c8b">
+      <Modal title={`✏️ ${offEditTarget.name} 정보 변경`} onClose={()=>setOffEditTarget(null)}>
         {[{k:"name",l:"성명 *",t:"text",p:"홍길동"},{k:"empId",l:"사번 *",t:"text",p:"EMP001"},
           {k:"department",l:"부서 *",t:"text",p:"개발팀"},{k:"position",l:"직급 *",t:"text",p:"사원"},
           {k:"leaveDate",l:"퇴사일 *",t:"date",p:""},{k:"email",l:"이메일",t:"email",p:"hong@company.com"}].map(f=>(
@@ -2688,20 +2554,20 @@ const filteredExt=allExtReqs.filter(r=>{
           </Field>
         ))}
         <div style={{display:"flex",gap:10,marginTop:14}}>
-          <PBtn onClick={saveEditOffEmp} color="#e84c8b" style={{flex:1}}>저장</PBtn>
+          <PBtn onClick={saveEditOffEmp} style={{flex:1}}>저장</PBtn>
           <OBtn onClick={()=>setOffEditTarget(null)} style={{flex:1}}>취소</OBtn>
         </div>
       </Modal>
     )}
 
     {showAddOff&&(
-      <Modal title="퇴사자 등록" onClose={()=>setShowAddOff(false)} titleColor="#e5484d">
+      <Modal title="퇴사자 등록" onClose={()=>setShowAddOff(false)}>
         {[{k:"name",l:"성명 *",p:"홍길동",t:"text"},{k:"empId",l:"사번 *",p:"EMP001",t:"text"},
           {k:"department",l:"부서 *",p:"개발팀",t:"text"},{k:"position",l:"직급 *",p:"사원",t:"text"},
           {k:"leaveDate",l:"퇴사일 *",p:"",t:"date"},{k:"email",l:"이메일",p:"hong@company.com",t:"email"}].map(f=>(
           <Field key={f.k} label={f.l}><FI type={f.t} value={offForm[f.k]} onChange={e=>setOffForm(p=>({...p,[f.k]:e.target.value}))} placeholder={f.p}/></Field>
         ))}
-        <div style={{display:"flex",gap:10,marginTop:14}}><PBtn onClick={addOffboardingEmployee} color="#e5484d" style={{flex:1}}>등록</PBtn><OBtn onClick={()=>setShowAddOff(false)} style={{flex:1}}>취소</OBtn></div>
+        <div style={{display:"flex",gap:10,marginTop:14}}><PBtn onClick={addOffboardingEmployee} style={{flex:1}}>등록</PBtn><OBtn onClick={()=>setShowAddOff(false)} style={{flex:1}}>취소</OBtn></div>
       </Modal>
     )}
 
@@ -2727,7 +2593,7 @@ const filteredExt=allExtReqs.filter(r=>{
                   style={{display:"flex",alignItems:"center",gap:10,padding:"10px 14px",cursor:"pointer",borderBottom:"1px solid #f4f7fa",transition:"background .15s"}}
                   onMouseEnter={ev=>ev.currentTarget.style.background="#f0f5ff"}
                   onMouseLeave={ev=>ev.currentTarget.style.background="transparent"}>
-                  <div style={{width:34,height:34,borderRadius:10,background:"linear-gradient(135deg,#2563eb,#38bdf8)",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>
+                  <div style={{width:34,height:34,borderRadius:10,background:"linear-gradient(135deg,#2b8cff,#38bdf8)",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>
                     <span style={{color:"#fff",fontWeight:800,fontSize:13}}>{e.name[0]}</span>
                   </div>
                   <div style={{flex:1}}>
@@ -2735,7 +2601,7 @@ const filteredExt=allExtReqs.filter(r=>{
                     <div style={{fontSize:12,color:"#66718c"}}>{e.empId||"-"} · {e.department} · {e.position}</div>
                   </div>
                   <span style={{fontSize:12,color:"#b0b8c8"}}>{e.joinDate}</span>
-                  <span style={{color:"#2563eb",fontSize:13}}>→</span>
+                  <span style={{color:"#2b8cff",fontSize:13}}>→</span>
                 </div>
               ))}
               {employees.length===0&&<div style={{padding:"24px",textAlign:"center",color:"#b0b8c8",fontSize:13}}>등록된 입사자가 없습니다.</div>}
@@ -2745,7 +2611,7 @@ const filteredExt=allExtReqs.filter(r=>{
           <>
             <button onClick={()=>setEditTarget(null)} style={{background:"none",border:"none",color:"#66718c",fontSize:13,cursor:"pointer",fontFamily:"inherit",fontWeight:600,padding:0,marginBottom:14}}>← 목록으로</button>
             <div style={{background:"#f0f4ff",borderRadius:10,padding:"10px 14px",marginBottom:16,display:"flex",alignItems:"center",gap:10}}>
-              <div style={{width:32,height:32,borderRadius:9,background:"linear-gradient(135deg,#2563eb,#38bdf8)",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>
+              <div style={{width:32,height:32,borderRadius:9,background:"linear-gradient(135deg,#2b8cff,#38bdf8)",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>
                 <span style={{color:"#fff",fontWeight:800,fontSize:12}}>{editTarget.name[0]}</span>
               </div>
               <span style={{fontWeight:700,fontSize:14,color:"#151c2e"}}>{editTarget.name} 정보 수정</span>
@@ -2759,7 +2625,7 @@ const filteredExt=allExtReqs.filter(r=>{
               </Field>
             ))}
             <div style={{display:"flex",gap:10,marginTop:6}}>
-              <PBtn onClick={saveEditEmp} color="#2563eb" style={{flex:1}}>저장</PBtn>
+              <PBtn onClick={saveEditEmp} color="#2b8cff" style={{flex:1}}>저장</PBtn>
               <OBtn onClick={()=>{setJoinModal(false);setEditTarget(null);}} style={{flex:1}}>취소</OBtn>
             </div>
           </>
@@ -2767,7 +2633,7 @@ const filteredExt=allExtReqs.filter(r=>{
       </Modal>
     )}
 
-  </div>);
+  </Shell>);
 }
 
 // ─────────────────────────────────────────────────────────
@@ -2782,7 +2648,7 @@ function UserOffboardingChecklist({employee,onBack}){
       .then(([c,t])=>{setChecks(c||{});setTpl(t||DEFAULT_OFFBOARDING_TEMPLATE);setLoading(false);});
   },[employee.id]);
   if(loading)return <div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",fontFamily:"'Pretendard',sans-serif"}}>불러오는 중...</div>;
-  return <OffboardingDetail employee={employee} checks={checks} tpl={tpl} onBack={onBack}/>;
+  return <Shell bare><OffboardingDetail employee={employee} checks={checks} tpl={tpl} onBack={onBack}/></Shell>;
 }
 
 export default function App(){
@@ -2792,7 +2658,7 @@ export default function App(){
   const [currentUser,setCurrentUser]=useState(null);
   useEffect(()=>{
     const l=document.createElement("link");
-    l.href="https://fonts.googleapis.com/css2?family=Pretendard:wght@400;500;600;700;800&display=swap";
+    l.href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css";
     l.rel="stylesheet"; document.head.appendChild(l);
   },[]);
   function handleLogin(emp){
