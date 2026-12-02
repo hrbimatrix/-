@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 
 // ── 알림 메일 ──────────────────────────────────────────────
 // 2026-11-30 개인 Gmail(EmailJS) → 회사 Supabase 발송 창구(checklist-notify)로 교체.
@@ -1892,6 +1892,15 @@ function AdminDashboard({onBack}){
   // 명단을 처음 열면 날짜가 가장 최근인 사람이 맨 위에 오게 한다 (2026-10-02 요청)
   const [sortOn,setSortOn]=useState({key:"joinDate",dir:-1});
   const [sortOff,setSortOff]=useState({key:"leaveDate",dir:-1});
+  // 입사자 명단 '내 순서' (2026-12-02 요청): 사번 왼쪽 손잡이를 끌어 놓으면 그 순서를 kv `employees_order`(사람 id 배열)에 따로 저장한다.
+  // employees 명단 자체는 건드리지 않는다 — 채용 보드도 그 명단에 쓰기 때문.
+  const [empOrder,setEmpOrder]=useState([]);
+  const orderInit=useRef(false);   // 저장된 순서가 있으면 처음 열 때 한 번만 '내 순서'로 보여 준다
+  const dragIdRef=useRef(null);
+  const dropRef=useRef(null);
+  const moveEmpRef=useRef(null);
+  const [dragId,setDragId]=useState(null);
+  const [dropAt,setDropAt]=useState(null); // {id, pos:"before"|"after"}
   // 완료/진행 중 카드 더블클릭 상세
   const [statusModal,setStatusModal]=useState(null); // {tab:"on"|"off", status:"완료"|"진행중"}
   const [kpiModal,setKpiModal]=useState(null); // 통계 '한눈에 보기' 더블클릭 상세: "join"|"leave"|"net"
@@ -1913,11 +1922,13 @@ function AdminDashboard({onBack}){
   const [filterOffStatus,setFilterOffStatus]=useState("전체");
 
   const reload=useCallback(async()=>{
-    const [emps,t,er,offEmpsRaw,offTplRaw,rlReqs]=await Promise.all([
+    const [emps,t,er,offEmpsRaw,offTplRaw,rlReqs,ord]=await Promise.all([
       load("employees",true),load("checklist_template",true),load("ext_requests_all",true),
       load("offboarding_employees",true),load("offboarding_template",true),
-      load("relogin_requests",true),
+      load("relogin_requests",true),load("employees_order",true),
     ]);
+    const ordList=Array.isArray(ord)?ord:[]; setEmpOrder(ordList);
+    if(!orderInit.current){orderInit.current=true; if(ordList.length)setSortOn({key:"manual",dir:1});}
     const empList=emps||[]; setEmployees(empList); setTpl(t||DEFAULT_TEMPLATE); setAllExtReqs(er||[]); setReloginReqs(rlReqs||[]);
     const map={},tplM={}; await Promise.all(empList.map(async e=>{
       const [c,pt]=await Promise.all([load(`checks_${e.id}`,true),load(`emp_tpl_${e.id}`,true)]);
@@ -2027,6 +2038,7 @@ function AdminDashboard({onBack}){
   // 열 정렬: 클릭=오름차순, 더블클릭=내림차순
   function sortVal(e,key,isOff){
     switch(key){
+      case "manual":return empOrder.indexOf(e.id); // 순서에 아직 없는 새 입사자는 -1 → 맨 위
       case "empId":return empIdNum(e.empId);
       case "name":return e.name||"";
       case "department":return e.department||"";
@@ -2045,7 +2057,52 @@ function AdminDashboard({onBack}){
       if(ua!==ub)return ua?1:-1; // 서열 미정 직급은 오름/내림 무관 항상 맨 뒤
     }
     if(typeof va==="string")return sort.dir*va.localeCompare(vb,"ko");
+    if(sort.key==="manual"&&va===vb)return (new Date(b.joinDate).getTime()||0)-(new Date(a.joinDate).getTime()||0);
     return sort.dir*(va-vb);
+  }
+
+  // ── 입사자 순서 끌어 옮기기 (손잡이를 누른 채 움직이는 마우스를 직접 따라간다) ──
+  async function moveEmp(from,drop){
+    if(!from||!drop||from===drop.id)return;
+    // 지금 보이는 순서(필터로 가려진 사람 포함)를 그대로 '내 순서'로 삼고, 끌어온 사람만 자리를 옮긴다
+    const ids=employees.slice().sort((a,b)=>cmpEmp(a,b,sortOn,false)).map(x=>x.id).filter(id=>id!==from);
+    const at=ids.indexOf(drop.id); if(at<0)return;
+    ids.splice(drop.pos==="before"?at:at+1,0,from);
+    setEmpOrder(ids); setSortOn({key:"manual",dir:1});
+    await save("employees_order",ids,true);
+    const back=await load("employees_order",true);
+    if(!Array.isArray(back)||back.join()!==ids.join())toast("순서 저장에 실패했습니다. 잠시 후 다시 시도해 주세요.","error");
+  }
+  moveEmpRef.current=moveEmp;
+  function onHandleDown(e,emp){
+    if(e.button!=null&&e.button!==0)return;
+    e.preventDefault(); e.stopPropagation();
+    dragIdRef.current=emp.id; dropRef.current=null; setDragId(emp.id); setDropAt(null);
+    const body=document.body, prevSel=body.style.userSelect, prevCur=body.style.cursor;
+    body.style.userSelect="none"; body.style.cursor="grabbing";
+    const onMove=ev=>{
+      // 화면 위아래 끝에 가까우면 목록을 따라 내려가거나 올라간다
+      if(ev.clientY<70)window.scrollBy(0,-14); else if(ev.clientY>window.innerHeight-70)window.scrollBy(0,14);
+      const el=document.elementFromPoint(ev.clientX,ev.clientY);
+      const tr=el&&el.closest?el.closest("tr[data-emp-id]"):null;
+      if(!tr)return; // 표 밖으로 나가면 마지막 자리를 유지
+      const r=tr.getBoundingClientRect();
+      const next={id:tr.getAttribute("data-emp-id"),pos:ev.clientY<r.top+r.height/2?"before":"after"};
+      const cur=dropRef.current;
+      if(!cur||cur.id!==next.id||cur.pos!==next.pos){dropRef.current=next; setDropAt(next);}
+    };
+    const finish=commit=>{
+      window.removeEventListener("pointermove",onMove); window.removeEventListener("pointerup",onUp);
+      window.removeEventListener("pointercancel",onCancel); window.removeEventListener("keydown",onKey);
+      body.style.userSelect=prevSel; body.style.cursor=prevCur;
+      const from=dragIdRef.current, drop=dropRef.current;
+      dragIdRef.current=null; dropRef.current=null; setDragId(null); setDropAt(null);
+      if(commit)moveEmpRef.current(from,drop);
+    };
+    const onUp=()=>finish(true), onCancel=()=>finish(false);
+    const onKey=ev=>{if(ev.key==="Escape")finish(false);}; // Esc = 취소
+    window.addEventListener("pointermove",onMove); window.addEventListener("pointerup",onUp);
+    window.addEventListener("pointercancel",onCancel); window.addEventListener("keydown",onKey);
   }
   const sortableTh=(cols,sort,setSort)=>cols.map(c=>(
     <th key={c.h}
@@ -2390,7 +2447,7 @@ const filteredExt=allExtReqs.filter(r=>{
         <div style={{padding:"13px 18px",borderBottom:"1px solid #f0f4fa",display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:10}}>
           <span style={{fontWeight:700,fontSize:15,color:"#151c2e"}}>입사자 현황</span>
           <div style={{display:"flex",gap:9,alignItems:"center",flexWrap:"wrap"}}>
-            <span style={{fontSize:11,color:"#66718c"}}>행 더블클릭 → 상세보기</span>
+            <span style={{fontSize:11,color:"#66718c"}}>⠿ 끌기 → 순서 변경 · 행 더블클릭 → 상세보기</span>
             <select value={filterDept} onChange={e=>setFilterDept(e.target.value)} style={{padding:"5px 10px",borderRadius:8,border:"1.5px solid #e3e9f2",fontSize:13,color:"#151c2e",outline:"none"}}>
               {depts.map(d=><option key={d}>{d}</option>)}
             </select>
@@ -2409,9 +2466,23 @@ const filteredExt=allExtReqs.filter(r=>{
           </div>
         ):(
           <div style={{overflowX:"auto"}}>
+            <style>{`
+              .emp-handle{display:inline-block;touch-action:none;padding:4px 5px;border-radius:6px;font-size:16px;line-height:1;color:#a9b4c8;cursor:grab;user-select:none}
+              .emp-handle:hover{background:#e8efff;color:#2563eb}
+              .emp-handle:active{cursor:grabbing}
+              tr.emp-dragging>td{opacity:.4;background:#eaf1ff}
+              tr.emp-drop-before>td{box-shadow:inset 0 3px 0 #2563eb;background:#f2f7ff}
+              tr.emp-drop-after>td{box-shadow:inset 0 -3px 0 #2563eb;background:#f2f7ff}
+            `}</style>
             <table style={{width:"100%",borderCollapse:"collapse",fontSize:14}}>
               <thead>
                 <tr style={{background:"#f8faff"}}>
+                  <th onClick={()=>setSortOn({key:"manual",dir:1})}
+                    title={empOrder.length?"직접 정한 순서로 보기":"손잡이(⠿)를 끌어 순서를 바꿀 수 있습니다"}
+                    style={{padding:"10px 4px 10px 12px",width:30,textAlign:"center",fontSize:11,fontWeight:700,whiteSpace:"nowrap",userSelect:"none",
+                      color:sortOn.key==="manual"?"#2563eb":"#66718c",cursor:"pointer"}}>
+                    {sortOn.key==="manual"?"내 순서":"순서"}
+                  </th>
                   {sortableTh([{h:"사번",k:"empId"},{h:"성명",k:"name"},{h:"부서",k:"department"},{h:"직급",k:"position"},
                     {h:"입사일",k:"joinDate"},{h:"경과일",k:"elapsed"},{h:"완료율",k:"pct"},{h:"상태",k:"status"},{h:"액션",k:null}],sortOn,setSortOn)}
                 </tr>
@@ -2423,10 +2494,18 @@ const filteredExt=allExtReqs.filter(r=>{
                   const sc=pct===100?"#27AE60":pct===0?"#e5484d":"#F5A623";
                   const st=pct===100?"완료":pct===0?"미시작":"진행중";
                   const empExtPending=allExtReqs.filter(r=>r.empId===emp.id&&r.status==="pending").length;
+                  const dropCls=dropAt&&dropAt.id===emp.id&&dragId&&dragId!==emp.id?(dropAt.pos==="before"?" emp-drop-before":" emp-drop-after"):"";
                   return(<tr key={emp.id} onClick={()=>handleRowClick(emp)}
+                    className={"emp-row"+(dragId===emp.id?" emp-dragging":"")+dropCls}
+                    data-emp-id={emp.id}
                     style={{borderBottom:"1px solid #f0f4fa",cursor:"pointer",transition:"background .15s"}}
                     onMouseEnter={e=>e.currentTarget.style.background="#f8faff"}
                     onMouseLeave={e=>e.currentTarget.style.background="transparent"}>
+                    <td style={{padding:"12px 4px 12px 12px",textAlign:"center",width:30}}>
+                      <span className="emp-handle" title="끌어서 순서 바꾸기" aria-label="끌어서 순서 바꾸기"
+                        onClick={e=>e.stopPropagation()}
+                        onPointerDown={e=>onHandleDown(e,emp)}>⠿</span>
+                    </td>
                     <td style={{padding:"12px 13px",color:"#66718c",textAlign:"center",fontSize:12}}>{emp.empId||"-"}</td>
                     <td style={{padding:"12px 13px",fontWeight:700,color:"#151c2e",textAlign:"center"}}>
                       <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:6}}>
@@ -2456,7 +2535,7 @@ const filteredExt=allExtReqs.filter(r=>{
                     </td>
                   </tr>);
                 })}
-                {filtered.length===0&&<tr><td colSpan={9} style={{padding:28,textAlign:"center",color:"#66718c",fontSize:13}}>필터 조건에 맞는 사원이 없습니다.</td></tr>}
+                {filtered.length===0&&<tr><td colSpan={10} style={{padding:28,textAlign:"center",color:"#66718c",fontSize:13}}>필터 조건에 맞는 사원이 없습니다.</td></tr>}
               </tbody>
             </table>
           </div>
