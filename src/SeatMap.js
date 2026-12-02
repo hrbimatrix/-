@@ -3,10 +3,13 @@
 // · 벽·방·팀 이름·기본 좌석 위치: seatmapData.js (원본 배치도 그림에서 읽은 값)
 // · 바뀐 좌석(배정·상태·위치·번호)은 저장소 kv `seatmap_v1` 에 { floors: { 층id: { seats:[…] } } } 로 저장 — 저장된 층은 기본값 대신 그 값을 쓴다
 // · 좌석에 배정한 사람은 입사자 명단(employees)의 id 로 잇는다. 입사일이 아직 안 됐으면 '입사 예정', 지났으면 '사용 중' 으로 보인다
+// · 층별 본부 소개(본부명·소속 부서·주요 업무·좌석 연결)는 저장소 kv `seatmap_orgs_v1` 에 { floors: { 층id: [본부] } } 로 따로 저장한다 — 좌석 자료(seatmap_v1)는 건드리지 않는다
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { SEAT_BUILDINGS } from "./seatmapData";
 
 const KEY = "seatmap_v1";
+const ORG_KEY = "seatmap_orgs_v1";
 const ST = {
   occupied:  { l: "사용 중",   c: "#2b8cff" },
   vacant:    { l: "공석",      c: "#22b07d" },
@@ -30,6 +33,44 @@ const defaultSeats = () => { const m = {}; SEAT_BUILDINGS.forEach(b => b.floors.
 function mergeSaved(saved) {
   const m = defaultSeats();
   if (saved && saved.floors) Object.keys(m).forEach(fid => { const v = saved.floors[fid]; if (v && Array.isArray(v.seats)) m[fid] = v.seats.map(s => ({ ...s })); });
+  return m;
+}
+
+// ── 층별 본부 소개 ──
+// 구조: { 층id: [ { id, name(본부명), desc(주요 업무 1~2문장), seats:[좌석id], depts:[ { n(부서명), seats:[좌석id] } ] } ] }
+// · 대표이사실·교육장 같은 방은 여기에 넣지 않는다 — 배치도에 다른 회의실과 똑같이 방으로만 그려진다
+// · 좌석과는 좌석 id 로 잇기 때문에 좌석을 옮기거나 번호를 바꿔도 연결이 유지된다 (지워진 좌석은 셀 때 빼고 센다)
+// · 기본값: 본부명은 층별 소개 자료, 소속 부서·좌석 연결은 배치도 이름표를 보고 임시로 이은 것. 주요 업무(desc)는 비워 둔다
+const BNAME = { hq: "세방빌딩 (본사)", kr: "KR타워" };
+const bname = b => BNAME[b.id] || b.name;
+const PALETTE = ["#ff7a1a", "#7a5cf0", "#0ea5a8", "#e84c8b", "#3b6fd9", "#8a6d3b", "#5a9e2f"];   // 본부 구분 색 (좌석 상태 색과 겹치지 않게)
+const colorOf = i => PALETTE[i % PALETTE.length];
+const ALL_FLOORS = SEAT_BUILDINGS.flatMap(b => b.floors.map(f => ({ b, f })));
+let uidSeq = 0;
+const uid = () => "o" + Date.now().toString(36) + "_" + (uidSeq++).toString(36);
+function defaultOrgs() {
+  const by = (fid, letters) => (letters ? ALL_FLOORS.find(x => x.f.id === fid).f.seats.filter(s => letters.includes(s.no[0])).map(s => s.id) : []);
+  const D = (fid, n, letters) => ({ n, seats: by(fid, letters) });
+  const O = (fid, k, name, letters, depts) => ({ id: `${fid}-o${k}`, name, desc: "", seats: by(fid, letters), depts: depts || [] });
+  return {
+    hq17: [O("hq17", 1, "경영기획실", "E"), O("hq17", 2, "컨설팅사업부", "AB", [D("hq17", "솔루션컨설팅그룹", "A")]), O("hq17", 3, "전략기획실", "C")],
+    hq12: [O("hq12", 1, "기술연구소", "ABCDE", [D("hq12", "AI 솔루션팀", "A"), D("hq12", "META팀", "B"), D("hq12", "AUD팀", "C"), D("hq12", "플랫폼팀"), D("hq12", "MATRIX팀"), D("hq12", "품질기술팀"), D("hq12", "아키텍처팀")])],
+    hq11: [O("hq11", 1, "DX컨설팅본부", "ABC", [D("hq11", "TC팀", "A")])],
+    hq10: [O("hq10", 1, "AX 사업부문", "BCDEFGHJ", [D("hq10", "공공사업부"), D("hq10", "금융사업부"), D("hq10", "CPS팀"), D("hq10", "엔터영업팀"), D("hq10", "삼성영업팀"), D("hq10", "엔터사업부")]), O("hq10", 2, "마케팅팀", "A")],
+    kr10: [O("kr10", 1, "전략사업본부", "ABCDEF", [D("kr10", "Operation팀"), D("kr10", "기술연구전략팀"), D("kr10", "일본사업팀")])],
+    kr07: [O("kr07", 1, "전략사업본부", "ABC")],
+  };
+}
+const strs = a => (Array.isArray(a) ? a.filter(x => typeof x === "string") : []);
+function mergeOrgs(saved) {
+  const m = defaultOrgs();
+  if (saved && saved.floors) Object.keys(m).forEach(fid => {
+    const v = saved.floors[fid];
+    if (Array.isArray(v)) m[fid] = v.filter(o => o && o.id).map(o => ({
+      id: String(o.id), name: String(o.name || ""), desc: String(o.desc || ""), seats: strs(o.seats),
+      depts: (Array.isArray(o.depts) ? o.depts : []).filter(Boolean).map(d => ({ n: String(d.n || ""), seats: strs(d.seats) })),
+    }));
+  });
   return m;
 }
 
@@ -104,6 +145,72 @@ const SM_CSS = `
 .sm-fld .side button.on{border-color:var(--blue);background:#eef5ff;color:var(--blue-d)}
 .sm-note{font-size:11.5px;color:var(--sub);line-height:1.6;margin-top:12px}
 .sm-err{font-size:12px;color:#d93a3a;font-weight:600;margin:-3px 0 8px;text-align:right}
+.sm-pill:disabled,.sm-bar .nx-plus:disabled{opacity:.5;cursor:default;filter:none}
+.sm-cols{display:grid;grid-template-columns:330px minmax(0,1fr);gap:18px;align-items:stretch}
+.sm-orgs{display:flex;flex-direction:column;height:max(600px,calc(100vh - 300px));min-height:0;min-width:0;transition:opacity .15s}
+.sm-orgs.locked{opacity:.55;pointer-events:none}
+.sm-orgs-h{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;margin:2px 4px 10px}
+.sm-orgs-h b{display:block;font-size:17px;font-weight:800}
+.sm-orgs-h span{font-size:12px;color:var(--sub);font-weight:600}
+.sm-orgs-h .sm-pill{height:34px;padding:0 13px}
+.sm-orgs-list{flex:1;min-height:0;overflow:auto;padding:2px 4px 4px 2px;display:flex;flex-direction:column;gap:10px}
+.sm-oc{position:relative;border-radius:20px;padding:12px 14px 13px 18px;background:linear-gradient(180deg,#fff,#f5f7fa);border:2px solid #fff;box-shadow:0 7px 16px rgba(40,60,100,.09);cursor:pointer;transition:all .16s;outline:0}
+.sm-oc::before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:5px;border-radius:0 5px 5px 0;background:var(--oc)}
+.sm-oc:hover,.sm-oc:focus-visible{box-shadow:0 11px 22px rgba(40,60,100,.14)}
+.sm-oc.on{border-color:var(--oc);box-shadow:0 0 0 3px color-mix(in srgb,var(--oc) 22%,transparent),0 10px 22px rgba(40,60,100,.14)}
+.sm-oc-h{display:flex;align-items:center;gap:8px}
+.sm-oc-h b{font-size:16px;font-weight:800;flex:1;min-width:0;letter-spacing:-.02em;word-break:keep-all}
+.sm-oc-h .cnt{font-size:11.5px;font-weight:700;color:var(--ink2);background:#eef0f3;border-radius:99px;padding:4px 9px;white-space:nowrap}
+.sm-oc.on .sm-oc-h .cnt{background:var(--oc);color:#fff}
+.sm-oc-h .ed{border:0;background:transparent;color:var(--sub);font-size:12px;font-weight:700;cursor:pointer;padding:4px 2px;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+.sm-oc-row{display:grid;grid-template-columns:30px minmax(0,1fr);column-gap:8px;align-items:start;margin-top:8px}
+.sm-oc-row .k{font-size:11px;font-weight:800;color:var(--sub);padding-top:6px}
+.sm-depts{display:flex;flex-wrap:wrap;gap:5px}
+.sm-dept{border:0;border-radius:99px;font-size:11.5px;font-weight:700;padding:5px 10px;background:#eef0f3;color:var(--ink2);cursor:default}
+.sm-dept.link{cursor:pointer;background:color-mix(in srgb,var(--oc) 13%,#fff);color:var(--ink)}
+.sm-dept.link:hover{background:color-mix(in srgb,var(--oc) 24%,#fff)}
+.sm-dept.on,.sm-dept.link.on:hover{background:var(--oc);color:#fff}
+.sm-dept small{font-weight:600;opacity:.75;margin-left:3px;font-size:inherit}
+.sm-ph{border:1.5px dashed #cfd5df;border-radius:12px;padding:5px 10px;font-size:12px;color:#a2a9b5;font-weight:600;line-height:1.5;background:#fafbfc}
+.sm-ph.center{text-align:center;padding:18px 10px;display:flex;flex-direction:column;align-items:center;gap:10px}
+.sm-desc{font-size:13px;color:var(--ink2);line-height:1.55;font-weight:500;padding-top:3px;word-break:keep-all;overflow-wrap:anywhere}
+.sm-none{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;border:1.5px dashed #cfd5df;border-radius:16px;padding:9px 13px;font-size:12px;font-weight:700;color:var(--ink2);cursor:pointer;background:rgba(255,255,255,.6);flex:none}
+.sm-none.on{border-style:solid;border-color:#303236;background:#fff}
+.sm-orgs-note{font-size:11px;color:var(--sub);line-height:1.55;margin:8px 6px 0}
+.sm-own{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--ink2);background:#eef0f3;border-radius:99px;padding:5px 11px;margin:-6px 0 12px}
+.sm-own i{width:9px;height:9px;border-radius:50%;flex:none}
+.sm-stage.picking{box-shadow:inset 0 0 0 3px var(--pc,#2b8cff)}
+.sm-banner{position:absolute;left:50%;top:12px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;max-width:calc(100% - 24px);padding:7px 8px 7px 16px;border-radius:99px;background:rgba(255,255,255,.96);border:2px solid #fff;box-shadow:0 12px 28px rgba(40,60,100,.2);font-size:12.5px;font-weight:700;color:var(--ink);white-space:nowrap;z-index:7}
+.sm-banner i{width:11px;height:11px;border-radius:50%;flex:none}
+.sm-banner span{overflow:hidden;text-overflow:ellipsis}
+.sm-focus{position:absolute;left:14px;top:12px;display:flex;align-items:center;gap:8px;max-width:calc(100% - 28px);padding:7px 8px 7px 14px;border-radius:99px;background:rgba(48,50,54,.92);color:#fff;font-size:12.5px;font-weight:700;white-space:nowrap;z-index:5}
+.sm-focus i{width:10px;height:10px;border-radius:50%;box-shadow:0 0 0 2px #fff;flex:none}
+.sm-focus span{overflow:hidden;text-overflow:ellipsis}
+.sm-focus button{border:0;border-radius:99px;background:rgba(255,255,255,.18);color:#fff;font-size:11.5px;font-weight:700;padding:5px 10px;cursor:pointer;flex:none}
+.sm-tip em{display:block;font-style:normal;font-weight:500;color:#c5cad3;margin-top:2px}
+.sm-ov{position:fixed;inset:0;z-index:400;min-height:0;background:rgba(40,50,70,.28);backdrop-filter:blur(6px);display:grid;place-items:center;padding:16px}
+.sm-modal{width:520px;max-width:94vw;max-height:92vh;overflow:auto;border-radius:34px;padding:26px 28px 24px;background:linear-gradient(180deg,rgba(255,255,255,.98),rgba(246,248,251,.97));border:2px solid #fff;box-shadow:0 30px 80px rgba(30,50,90,.28)}
+.sm-modal h3{margin:0 0 4px;font-size:21px;font-weight:800;letter-spacing:-.02em;color:var(--ink)}
+.sm-modal .x{float:right;width:36px;height:36px;border-radius:50%;border:0;background:#303236;color:#fff;font-size:14px;cursor:pointer}
+.sm-modal .sub{font-size:12.5px;color:var(--sub);margin:0 0 16px;line-height:1.6}
+.sm-f{margin-bottom:14px}
+.sm-f .lb{font-size:12px;font-weight:800;color:var(--sub);letter-spacing:.03em;margin-bottom:6px}
+.sm-f .lb .cnt{float:right;font-size:11px;font-weight:600}
+.sm-f input[type=text],.sm-f select,.sm-f textarea{width:100%;border-radius:16px;border:1.5px solid #e3e9f2;background:#fff;padding:11px 14px;font-size:14px;color:var(--ink);outline:0;font-weight:600}
+.sm-f input[type=text]:focus,.sm-f select:focus,.sm-f textarea:focus{border-color:var(--blue)}
+.sm-f textarea{height:84px;resize:vertical;line-height:1.6;font-weight:500;display:block}
+.sm-drow{display:grid;grid-template-columns:1fr auto auto;gap:6px;align-items:center;margin-bottom:6px}
+.sm-drow input[type=text]{padding:9px 12px;font-size:13px}
+.sm-drow .mini{height:36px;padding:0 11px;border-radius:99px;border:0;background:#eef0f3;color:var(--ink2);font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
+.sm-drow .mini:disabled{opacity:.5;cursor:default}
+.sm-drow .mini.rm{width:36px;padding:0}
+.sm-linkbox{display:flex;align-items:center;justify-content:space-between;gap:10px;border-radius:16px;background:#f3f5f8;padding:10px 12px 10px 14px;font-size:13px;font-weight:700;color:var(--ink2)}
+.sm-ferr{font-size:12px;color:#d93a3a;font-weight:700;margin-top:6px}
+.sm-ferr.warn{color:#c9820a}
+.sm-mact{display:flex;gap:8px;margin-top:18px}
+.sm-mact .sm-pill{height:44px;flex:1;font-size:14px}
+.sm-mact .sm-pill.danger{flex:none;padding:0 16px}
+@media (max-width:1080px){.sm-cols{grid-template-columns:minmax(0,1fr)}.sm-orgs{height:auto;max-height:440px}}
 .sm-floor{fill:#fcfdfe}
 .sm-outer{fill:none;stroke:#8f98a6;stroke-width:6;stroke-linejoin:round}
 .sm-col{fill:#6f7785}
@@ -120,9 +227,12 @@ const SM_CSS = `
 .sm-team text{font-size:13px;font-weight:700;fill:#fff;text-anchor:middle}
 .sm-grid{display:none}
 .editing .sm-grid{display:block}
-.sm-seat{cursor:pointer}
+.sm-seat{cursor:pointer;transition:opacity .15s}
+.sm-seat.dim{opacity:.2}
 .editing .sm-seat{cursor:move}
 .sm-seat .hit{fill:transparent}
+.sm-seat .oring{fill:none;stroke-width:3.5;pointer-events:none}
+.sm-seat .odot{stroke:#fff;stroke-width:1.6;pointer-events:none}
 .sm-seat .ring{fill:rgba(43,140,255,.08);stroke:#303236;stroke-width:2.5;stroke-dasharray:7 5;pointer-events:none}
 .sm-seat .desk{stroke-width:2.2}
 .sm-seat .bk{fill:none;stroke-width:3.5;stroke-linecap:round}
@@ -203,6 +313,14 @@ export default function SeatMap({ employees, loadStrict, save, toast, Head, Card
   const [noErr, setNoErr] = useState("");
   const [tip, setTip] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [orgs, setOrgs] = useState(null);          // 층별 본부 소개 { 층id: [본부] } — null 이면 아직 불러오는 중
+  const [orgErr, setOrgErr] = useState(false);
+  const [active, setActive] = useState(null);      // 배치도에 강조 중인 대상: { org:id, dept:번호|null } 또는 { none:true }(본부 미지정 좌석)
+  const [draft, setDraft] = useState(null);        // 등록·수정 중인 본부 (창)
+  const [picking, setPicking] = useState(null);    // 배치도에서 본부 좌석을 고르는 중: { dept:번호|null }
+  const [orgArmed, setOrgArmed] = useState(false); // 본부 삭제는 두 번 눌러야
+  const [orgMsg, setOrgMsg] = useState("");
+  const [orgSaving, setOrgSaving] = useState(false);
   const snapRef = useRef(null);                    // 편집을 시작할 때의 좌석 (취소하면 되돌린다)
   const stageRef = useRef(null);
   const svgRef = useRef(null);
@@ -246,6 +364,36 @@ export default function SeatMap({ employees, loadStrict, save, toast, Head, Card
     });
   }, [employees, data, today]);
   const waiting = pool.filter(e => String(e.joinDate || "") >= today).length;
+
+  // ── 층별 본부 소개: 불러오기 · 좌석과 잇기 ──
+  const reloadOrgs = useCallback(async () => {
+    setOrgErr(false);
+    try { setOrgs(mergeOrgs(await loadStrict(ORG_KEY))); }
+    catch (e) { setOrgErr(true); }
+  }, [loadStrict]);
+  useEffect(() => { reloadOrgs(); }, [reloadOrgs]);
+  const orgList = useMemo(() => (orgs ? orgs[floor.id] || [] : []), [orgs, floor]);
+  const seatIdx = useMemo(() => {   // 좌석 id → { org, i(색 순번), dept(부서명) }
+    const m = new Map();
+    orgList.forEach((o, i) => {
+      o.seats.forEach(id => m.set(id, { org: o, i, dept: null }));
+      o.depts.forEach(d => d.seats.forEach(id => { const x = m.get(id); if (x && x.org === o) x.dept = d.n; }));
+    });
+    return m;
+  }, [orgList]);
+  const hlOrg = useMemo(() => {   // 지금 강조할 좌석 묶음 { set, color, label } — 없으면 null
+    if (picking && draft) { const d = picking.dept == null ? draft : draft.depts[picking.dept]; return { set: new Set(d ? d.seats : []), color: draft.color, label: "" }; }
+    if (!active) return null;
+    if (active.none) return { set: new Set(seats.filter(s => !seatIdx.has(s.id)).map(s => s.id)), color: "#303236", label: "본부가 정해지지 않은 좌석" };
+    const i = orgList.findIndex(o => o.id === active.org); if (i < 0) return null;
+    const o = orgList[i], d = active.dept == null ? null : o.depts[active.dept];
+    if (active.dept != null && !d) return null;
+    return { set: new Set(d ? d.seats : o.seats), color: colorOf(i), label: d ? `${o.name} · ${d.n}` : o.name };
+  }, [picking, draft, active, seats, seatIdx, orgList]);
+  const hlCount = hlOrg ? seats.filter(s => hlOrg.set.has(s.id)).length : 0;
+  const liveCount = ids => { const set = new Set(ids); return seats.filter(s => set.has(s.id)).length; };   // 지워진 좌석은 빼고 센다
+  const orgStat = ids => { const set = new Set(ids), mine = seats.filter(s => set.has(s.id)); return { n: mine.length, vacant: mine.filter(s => statusOf(s) === "vacant").length }; };
+  const freeCount = orgs ? seats.filter(s => !seatIdx.has(s.id)).length : 0;
 
   // ── 확대·축소·이동 ──
   const fit = useCallback(() => {
@@ -304,9 +452,84 @@ export default function SeatMap({ employees, loadStrict, save, toast, Head, Card
     persist(next, `${no} 좌석을 '${ST[st].l}'(으)로 바꿨습니다.`);
   }
 
+  // ── 층별 본부 소개: 강조 · 등록 · 수정 · 좌석 잇기 ──
+  const toggleOrg = (id, di) => setActive(a => {
+    if (di != null) return a && a.org === id && a.dept === di ? { org: id, dept: null } : { org: id, dept: di };
+    return a && a.org === id && a.dept == null ? null : { org: id, dept: null };
+  });
+  function openOrg(id) {
+    if (editing) { toast("배치 편집 중에는 본부 정보를 바꿀 수 없습니다. 먼저 저장하거나 취소하세요.", "warning"); return; }
+    if (!orgs || !ready || picking) return;
+    const i = id ? orgList.findIndex(o => o.id === id) : -1, live = new Set(seats.map(s => s.id));
+    const src = i >= 0 ? orgList[i] : { id: null, name: "", desc: "", seats: [], depts: [] };
+    const mine = src.seats.filter(x => live.has(x));   // 지워진 좌석과의 연결은 여기서 정리한다
+    setDraft({ id: src.id, name: src.name, desc: src.desc, seats: mine, depts: src.depts.map(d => ({ n: d.n, seats: d.seats.filter(x => mine.includes(x)) })),
+      floor: floor.id, from: floor.id, color: colorOf(i >= 0 ? i : orgList.length) });
+    setOrgArmed(false); setOrgMsg(""); setActive(null); pick(null);
+  }
+  const closeOrg = () => { setDraft(null); setPicking(null); setOrgArmed(false); setOrgMsg(""); };
+  const patchDraft = p => { setDraft(d => ({ ...d, ...p })); setOrgArmed(false); setOrgMsg(""); };
+  const setDeptName = (i, n) => patchDraft({ depts: draft.depts.map((d, k) => (k === i ? { ...d, n } : d)) });
+  const addDept = () => {   // 새 칸을 만들고 바로 입력할 수 있게 커서를 둔다
+    patchDraft({ depts: [...draft.depts, { n: "", seats: [] }] });
+    setTimeout(() => { const ins = document.querySelectorAll(".sm-modal .sm-drow input"); if (ins.length) ins[ins.length - 1].focus(); }, 0);
+  };
+  const startPick = dept => { setPicking({ dept }); pick(null); setHl(null); };
+  function toggleDraftSeat(id) {   // 고르는 중: 넣고 빼기 (한 좌석은 한 본부·한 부서에만)
+    const di = picking.dept;
+    setDraft(d => {
+      if (!d) return d;
+      const inOrg = d.seats.includes(id);
+      if (di == null) {
+        return inOrg ? { ...d, seats: d.seats.filter(x => x !== id), depts: d.depts.map(p => ({ ...p, seats: p.seats.filter(x => x !== id) })) } : { ...d, seats: [...d.seats, id] };
+      }
+      const has = !!d.depts[di] && d.depts[di].seats.includes(id);
+      return { ...d, seats: inOrg ? d.seats : [...d.seats, id],
+        depts: d.depts.map((p, k) => ({ ...p, seats: k === di && !has ? [...p.seats.filter(x => x !== id), id] : p.seats.filter(x => x !== id) })) };
+    });
+  }
+  // 저장: 방금 다른 사람이 저장한 내용을 덮어쓰지 않도록 최신 자료를 다시 읽어 그 위에 이번 변경만 얹고, 저장 뒤 다시 읽어 확인한다
+  async function commitOrgs(change, msg) {
+    setOrgSaving(true);
+    let ok = false, next = null;
+    try {
+      next = change(mergeOrgs(await loadStrict(ORG_KEY)));
+      const payload = { v: 1, savedAt: new Date().toISOString(), floors: next };
+      await save(ORG_KEY, payload);
+      const back = await loadStrict(ORG_KEY);
+      ok = !!back && back.savedAt === payload.savedAt;
+    } catch (e) { ok = false; }
+    setOrgSaving(false);
+    if (ok) { setOrgs(next); toast(msg, "success"); }
+    return ok;
+  }
+  async function saveOrg() {
+    const d = draft, name = d.name.trim();
+    if (!name) { setOrgMsg("본부명을 입력하세요."); return; }
+    const moved = d.floor !== d.from, isNew = !d.id;
+    const o = { id: d.id || uid(), name, desc: d.desc.trim(), seats: moved ? [] : d.seats.slice(),
+      depts: d.depts.filter(p => p.n.trim()).map(p => ({ n: p.n.trim(), seats: moved ? [] : p.seats.filter(x => d.seats.includes(x)) })) };
+    const mine = new Set(o.seats);
+    const ok = await commitOrgs(base => {
+      const next = { ...base }, had = !isNew && (next[d.from] || []).some(x => x.id === o.id);
+      if (had) next[d.from] = moved ? next[d.from].filter(x => x.id !== o.id) : next[d.from].map(x => (x.id === o.id ? o : x));
+      if (!had || moved) next[d.floor] = [...(next[d.floor] || []), o];
+      // 한 좌석은 한 본부에만: 이 본부가 가져간 좌석은 같은 층 다른 본부에서 뺀다
+      next[d.floor] = next[d.floor].map(x => (x.id === o.id ? x : { ...x, seats: x.seats.filter(s => !mine.has(s)), depts: x.depts.map(p => ({ ...p, seats: p.seats.filter(s => !mine.has(s)) })) }));
+      return next;
+    }, isNew ? `‘${name}’ 을(를) 추가했습니다.` : moved ? `‘${name}’ 을(를) 다른 층으로 옮겼습니다.` : `‘${name}’ 정보를 저장했습니다.`);
+    if (ok) closeOrg(); else setOrgMsg("저장에 실패했습니다. 잠시 후 다시 시도해 주세요.");
+  }
+  async function removeOrg() {
+    if (!orgArmed) { setOrgArmed(true); return; }
+    const d = draft;
+    const ok = await commitOrgs(base => ({ ...base, [d.from]: (base[d.from] || []).filter(x => x.id !== d.id) }), `‘${d.name}’ 을(를) 삭제했습니다. 좌석은 그대로이고 본부 연결만 풀렸습니다.`);
+    if (ok) closeOrg(); else setOrgMsg("삭제에 실패했습니다. 잠시 후 다시 시도해 주세요.");
+  }
+
   // ── 배치 편집 (저장을 눌러야 유지) ──
   const bump = () => setChanges(c => c + 1);
-  function startEdit() { snapRef.current = JSON.stringify(dataRef.current[floor.id]); setChanges(0); setEditing(true); pick(null); setHl(null); toast("배치 편집을 시작합니다. 좌석을 끌어 옮기세요.", "info"); }
+  function startEdit() { if (picking || draft) return; snapRef.current = JSON.stringify(dataRef.current[floor.id]); setChanges(0); setEditing(true); pick(null); setHl(null); setActive(null); toast("배치 편집을 시작합니다. 좌석을 끌어 옮기세요.", "info"); }
   function cancelEdit() { patchSeats(() => JSON.parse(snapRef.current)); snapRef.current = null; setChanges(0); setEditing(false); pick(null); toast("바꾼 내용을 취소했습니다.", "info"); }
   async function saveEdit() {
     const n = changes;
@@ -346,7 +569,7 @@ export default function SeatMap({ employees, loadStrict, save, toast, Head, Card
   useEffect(() => {
     const on = e => {
       const tag = document.activeElement && document.activeElement.tagName;
-      if (e.key === "Escape") { setSelId(null); return; }
+      if (e.key === "Escape") { if (picking) setPicking(null); else if (!draft) setSelId(null); return; }
       if (!editing || !selId || tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
       const d = e.shiftKey ? 25 : 5, mv = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] }[e.key];
       if (!mv) return;
@@ -381,7 +604,7 @@ export default function SeatMap({ employees, loadStrict, save, toast, Head, Card
     const up = () => {
       window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up);
       setPanning(false);
-      if (!moved) { if (id) { if (!editing) pick(id); } else pick(null); }
+      if (!moved) { if (picking) { if (id) toggleDraftSeat(id); } else if (id) { if (!editing) pick(id); } else pick(null); }
       else if (orig) { const s = dataRef.current[floor.id].find(z => z.id === id); if (s && (s.x !== orig.x || s.y !== orig.y)) bump(); }
     };
     window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
@@ -391,12 +614,14 @@ export default function SeatMap({ employees, loadStrict, save, toast, Head, Card
     const el = e.target.closest ? e.target.closest("[data-seat]") : null;
     if (!el) { if (tip) setTip(null); return; }
     const s = seats.find(z => z.id === el.getAttribute("data-seat")); if (!s) return;
-    const r = stageRef.current.getBoundingClientRect(), st = statusOf(s), em = s.emp ? (empById[s.emp.id] || s.emp) : null;
-    setTip({ x: Math.min(e.clientX - r.left + 14, r.width - 230), y: e.clientY - r.top + 16, a: `${s.no} · ${ST[st].l}`, b: em ? `${em.name}${em.department ? " · " + em.department : ""}` : "" });
+    const r = stageRef.current.getBoundingClientRect(), st = statusOf(s), em = s.emp ? (empById[s.emp.id] || s.emp) : null, own = seatIdx.get(s.id);
+    setTip({ x: Math.max(8, Math.min(e.clientX - r.left + 14, r.width - 250)), y: e.clientY - r.top + 16, a: `${s.no} · ${ST[st].l}`, b: em ? `${em.name}${em.department ? " · " + em.department : ""}` : "",
+      c: orgs ? (own ? `${own.org.name}${own.dept ? " / " + own.dept : ""}` : "본부 미지정") : "" });
   }
   function goFloor(b, f) {
     if (editing) { toast("편집 중에는 건물·층을 바꿀 수 없습니다. 먼저 저장하거나 취소하세요.", "warning"); return; }
-    setBi(b); setFi(f); pick(null); setHl(null);
+    if (picking) { toast("좌석을 고르는 중에는 건물·층을 바꿀 수 없습니다. 먼저 [완료]를 누르세요.", "warning"); return; }
+    setBi(b); setFi(f); pick(null); setHl(null); setActive(null);
   }
 
   // ── 그림 ──
@@ -420,25 +645,29 @@ export default function SeatMap({ employees, loadStrict, save, toast, Head, Card
     const st = statusOf(s), sw = floor.sw, sh = floor.sh, hw = sw / 2, hh = sh / 2, big = sh >= 40;
     const em = s.emp ? (empById[s.emp.id] || s.emp) : null;
     const sub = em ? em.name : (st === "occupied" ? null : ST[st].l);
+    const own = seatIdx.get(s.id), inHl = !!hlOrg && hlOrg.set.has(s.id);
     let chair, back;
     if (s.side === "t") { chair = <rect className="ch" x={-13} y={-hh - 20} width="26" height="17" rx="6"/>; back = <path className="bk" d={`M-13 ${-hh - 21} Q0 ${-hh - 29} 13 ${-hh - 21}`}/>; }
     else if (s.side === "b") { chair = <rect className="ch" x={-13} y={hh + 3} width="26" height="17" rx="6"/>; back = <path className="bk" d={`M-13 ${hh + 21} Q0 ${hh + 29} 13 ${hh + 21}`}/>; }
     else if (s.side === "l") { chair = <rect className="ch" x={-hw - 20} y={-13} width="17" height="26" rx="6"/>; back = <path className="bk" d={`M${-hw - 21} -13 Q${-hw - 29} 0 ${-hw - 21} 13`}/>; }
     else { chair = <rect className="ch" x={hw + 3} y={-13} width="17" height="26" rx="6"/>; back = <path className="bk" d={`M${hw + 21} -13 Q${hw + 29} 0 ${hw + 21} 13`}/>; }
-    return (<g key={s.id} data-seat={s.id} className={"sm-seat st-" + st + (s.id === selId ? " sel" : "")} transform={`translate(${s.x} ${s.y})`}>
+    return (<g key={s.id} data-seat={s.id} className={"sm-seat st-" + st + (s.id === selId ? " sel" : "") + (hlOrg && !inHl ? " dim" : "")} transform={`translate(${s.x} ${s.y})`}>
       {s.id === selId && <rect className="ring" x={-hw - 32} y={-hh - 32} width={sw + 64} height={sh + 64} rx="14"/>}
       <rect className="hit" x={-hw - 3} y={-hh - 3} width={sw + 6} height={sh + 6}/>
       {back}{chair}
+      {inHl && <rect className="oring" x={-hw - 6} y={-hh - 6} width={sw + 12} height={sh + 12} rx="11" style={{ stroke: hlOrg.color }}/>}
       <rect className="desk" x={-hw} y={-hh} width={sw} height={sh} rx="7"/>
+      {own && <circle className="odot" cx={-hw + 9} cy={-hh + 9} r="4.4" fill={colorOf(own.i)}/>}
       <text className="no" y={sub ? -5 : 1} style={{ fontSize: sub ? (big ? 15 : 13.5) : (big ? 17 : 15) }}>{s.no}</text>
       {sub && <text className="nm" y={big ? 11 : 9} style={{ fontSize: big ? 10.5 : 9.5 }}>{sub}</text>}
     </g>);
-  }), [seats, statusOf, floor, selId, empById]);
+  }), [seats, statusOf, floor, selId, empById, seatIdx, hlOrg]);
 
   // ── 오른쪽 상세 창 ──
   const total = seats.length;
   const selSt = sel ? statusOf(sel) : null;
   const selEmp = sel && sel.emp ? (empById[sel.emp.id] || null) : null;
+  const selOwn = sel ? seatIdx.get(sel.id) : null;
   const ql = q.trim().toLowerCase();
   const shown = pool.filter(e => !ql || String(e.name || "").toLowerCase().includes(ql) || String(e.department || "").toLowerCase().includes(ql) || String(e.empId || "").toLowerCase().includes(ql));
   const picker = (<>
@@ -468,7 +697,7 @@ export default function SeatMap({ employees, loadStrict, save, toast, Head, Card
     {editing ? (<>
       <div className="sm-sec" style={{ marginTop: 2 }}>좌석 편집</div>
       <div className="sm-no">{sel.no}<span className={"sm-badge " + selSt}>{ST[selSt].l}</span></div>
-      <div className="sm-loc">{bld.name} · {floor.name}</div>
+      <div className="sm-loc">{bname(bld)} · {floor.name}</div>
       <div className="sm-fld"><span>좌석 번호</span><input value={noDraft} maxLength={6} autoComplete="off" onChange={e => setNoDraft(e.target.value)} onBlur={applyNo} onKeyDown={e => { if (e.key === "Enter") applyNo(); }}/></div>
       {noErr && <div className="sm-err">{noErr}</div>}
       <div className="sm-fld"><span>의자 방향</span><span className="side">{SIDES.map(k => <button type="button" key={k} className={sel.side === k ? "on" : ""} title={`의자를 ${SIDE_LABEL[k]}에`} onClick={() => setSide(k)}>{{ t: "↑", r: "→", b: "↓", l: "←" }[k]}</button>)}</span></div>
@@ -480,7 +709,8 @@ export default function SeatMap({ employees, loadStrict, save, toast, Head, Card
       <p className="sm-note">좌석을 끌거나 화살표 키(5씩, Shift 는 25씩)로 옮길 수 있습니다.<br/>위쪽 [저장]을 눌러야 다시 접속해도 유지됩니다.</p>
     </>) : (<>
       <div className="sm-no">{sel.no}<span className={"sm-badge " + selSt}>{ST[selSt].l}</span></div>
-      <div className="sm-loc">{bld.name} · {floor.name}</div>
+      <div className="sm-loc">{bname(bld)} · {floor.name}</div>
+      {orgs && <div className="sm-own">{selOwn ? (<><i style={{ background: colorOf(selOwn.i) }}/>{selOwn.org.name}{selOwn.dept ? " / " + selOwn.dept : ""}</>) : "본부 미지정"}</div>}
       {sel.emp ? (<>
         <div className="sm-sec">{selSt === "reserved" ? "배정된 신규입사자" : "사용자"}</div>
         <div className="sm-pcard">
@@ -510,13 +740,80 @@ export default function SeatMap({ employees, loadStrict, save, toast, Head, Card
     </>)}
   </aside>);
 
+  // ── 왼쪽: 고른 층의 본부 소개 ──
+  const orgPanel = (<aside className={"sm-orgs" + (picking ? " locked" : "")}>
+    <div className="sm-orgs-h">
+      <div><b>{floor.name} 본부 소개</b><span>{bname(bld)} · 본부 {orgList.length}곳</span></div>
+      <button type="button" className="sm-pill" disabled={!orgs || !ready} onClick={() => openOrg(null)}>＋ 본부 추가</button>
+    </div>
+    <div className="sm-orgs-list">
+      {!orgs ? (<div className="sm-ph center">{orgErr ? (<><span>본부 소개 자료를 불러오지 못했습니다.</span><button type="button" className="sm-pill" onClick={reloadOrgs}>다시 시도</button></>) : "불러오는 중..."}</div>) : (<>
+        {orgList.length === 0 && <div className="sm-ph">이 층에 등록된 본부가 없습니다. [＋ 본부 추가]로 등록하세요.</div>}
+        {orgList.map((o, i) => {
+          const on = !!active && active.org === o.id, st = orgStat(o.seats);
+          return (<div key={o.id} className={"sm-oc" + (on ? " on" : "")} style={{ "--oc": colorOf(i) }} role="button" tabIndex={0} aria-pressed={on} title="누르면 이 본부의 좌석이 배치도에 표시됩니다"
+            onClick={() => toggleOrg(o.id, null)} onKeyDown={e => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); toggleOrg(o.id, null); } }}>
+            <div className="sm-oc-h"><b>{o.name}</b><span className="cnt">{st.n ? `${st.n}석 · 공석 ${st.vacant}` : "좌석 미연결"}</span>
+              <button type="button" className="ed" onClick={e => { e.stopPropagation(); openOrg(o.id); }}>수정</button></div>
+            <div className="sm-oc-row"><span className="k">부서</span>
+              {o.depts.length ? (<div className="sm-depts">{o.depts.map((d, di) => {
+                const n = liveCount(d.seats);
+                return n ? (<button type="button" key={di} className={"sm-dept link" + (on && active.dept === di ? " on" : "")} title="이 부서 좌석만 보기" onClick={e => { e.stopPropagation(); toggleOrg(o.id, di); }}>{d.n}<small>{n}석</small></button>)
+                  : (<span key={di} className="sm-dept" title="아직 좌석을 잇지 않은 부서">{d.n}</span>);
+              })}</div>) : (<div className="sm-ph">소속 부서를 입력하세요</div>)}</div>
+            <div className="sm-oc-row"><span className="k">업무</span>{o.desc ? (<div className="sm-desc">{o.desc}</div>) : (<div className="sm-ph">주요 업무를 1~2문장으로 입력하세요</div>)}</div>
+          </div>);
+        })}
+        {freeCount > 0 && (<button type="button" className={"sm-none" + (active && active.none ? " on" : "")} title="어느 본부에도 이어지지 않은 좌석 보기" onClick={() => setActive(a => (a && a.none ? null : { none: true }))}><span>본부가 정해지지 않은 좌석</span><b>{freeCount}석</b></button>)}
+      </>)}
+    </div>
+    <p className="sm-orgs-note">본부명은 층별 소개 자료 기준입니다. 소속 부서와 좌석 연결은 배치도 이름표를 보고 임시로 이어 둔 것이니 [수정]에서 바로잡아 주세요. 주요 업무도 [수정]에서 입력합니다.</p>
+  </aside>);
+
+  // ── 본부 등록·수정 창 (좌석을 고르는 동안에는 잠시 숨는다) ──
+  const dMoved = !!draft && draft.floor !== draft.from;
+  const pickName = picking && draft ? (picking.dept == null ? (draft.name || "새 본부") : `${draft.name || "새 본부"} · ${(draft.depts[picking.dept] || {}).n || "부서"}`) : "";
+  const orgModal = draft && !picking && createPortal(
+    <div className="nx-app sm-ov" onMouseDown={e => { if (e.target === e.currentTarget && !orgSaving) closeOrg(); }}>
+      <div className="sm-modal" role="dialog" aria-modal="true" aria-label={draft.id ? "본부 정보 수정" : "본부 추가"}>
+        <button type="button" className="x" title="닫기" disabled={orgSaving} onClick={closeOrg}>✕</button>
+        <h3>{draft.id ? "본부 정보 수정" : "본부 추가"}</h3>
+        <p className="sub">본부명·소속 부서·주요 업무를 적고, 배치도에서 이 본부의 좌석을 이어 줍니다.</p>
+        <div className="sm-f"><div className="lb">본부명</div>
+          <input type="text" aria-label="본부명" value={draft.name} placeholder="예: ○○본부" maxLength={30} autoComplete="off" onChange={e => patchDraft({ name: e.target.value })}/></div>
+        <div className="sm-f"><div className="lb">위치 (건물 · 층)</div>
+          <select aria-label="위치" value={draft.floor} onChange={e => patchDraft({ floor: e.target.value })}>
+            {ALL_FLOORS.map(x => <option key={x.f.id} value={x.f.id}>{bname(x.b)} {x.f.name}</option>)}
+          </select>
+          {dMoved && <div className="sm-ferr warn">층을 옮기면 좌석 연결은 비워집니다. 옮긴 층에서 다시 이어 주세요.</div>}</div>
+        <div className="sm-f"><div className="lb">소속 부서</div>
+          {draft.depts.map((d, i) => (<div className="sm-drow" key={i}>
+            <input type="text" aria-label="부서명" value={d.n} placeholder="부서명" maxLength={30} autoComplete="off" onChange={e => setDeptName(i, e.target.value)}/>
+            <button type="button" className="mini" disabled={dMoved} title="배치도에서 이 부서의 좌석 고르기" onClick={() => startPick(i)}>좌석 {d.seats.length}석 · 잇기</button>
+            <button type="button" className="mini rm" title="부서 빼기" onClick={() => patchDraft({ depts: draft.depts.filter((_, k) => k !== i) })}>✕</button>
+          </div>))}
+          <button type="button" className="sm-pill" onClick={addDept}>＋ 부서 추가</button></div>
+        <div className="sm-f"><div className="lb">주요 업무 소개 <span className="cnt">{draft.desc.length}/120</span></div>
+          <textarea aria-label="주요 업무 소개" value={draft.desc} maxLength={120} placeholder="주요 담당 업무를 1~2문장으로 입력하세요." onChange={e => patchDraft({ desc: e.target.value })}/></div>
+        <div className="sm-f"><div className="lb">좌석 연결</div>
+          <div className="sm-linkbox"><span>{dMoved ? "층을 옮기는 중 — 저장 뒤 그 층에서 잇기" : `${draft.seats.length}석 연결됨`}</span>
+            <button type="button" className="sm-pill" disabled={dMoved} onClick={() => startPick(null)}>배치도에서 고르기</button></div></div>
+        {orgMsg && <div className="sm-ferr">{orgMsg}</div>}
+        <div className="sm-mact">
+          {draft.id && <button type="button" className="sm-pill danger" disabled={orgSaving} onClick={removeOrg}>{orgArmed ? "한 번 더 누르면 삭제" : "삭제"}</button>}
+          <button type="button" className="sm-pill" disabled={orgSaving} onClick={closeOrg}>취소</button>
+          <button type="button" className="sm-pill blue" disabled={orgSaving} onClick={saveOrg}>{orgSaving ? "저장 중" : "저장"}</button>
+        </div>
+      </div>
+    </div>, document.body);
+
   const rate = total ? Math.round(counts.occupied / total * 100) : 0;
   return (<div className="nx-page">
     <style>{SM_CSS}</style>
     <Head chip="Seat Map" title="자리배치도" capT="Office Floor Plan"
-      cap={<>건물과 층을 고르면 그 층의 좌석 배치가 보입니다.<br/>좌석을 누르면 상세 정보를 보고 신규입사자를 배정할 수 있습니다.</>}>
+      cap={<>건물과 층을 고르면 그 층의 본부 소개와 좌석 배치가 함께 보입니다.<br/>본부 카드를 누르면 그 본부의 좌석이, 좌석을 누르면 상세 정보가 보입니다.</>}>
       <div className="nx-cards">
-        <Card icon={ICON.seat} bg="#eaf2ff" n={total} l="전체 좌석" hint={`${bld.name} 전체 ${bldTotal}석`}/>
+        <Card icon={ICON.seat} bg="#eaf2ff" n={total} l="전체 좌석" hint={`${bname(bld)} 전체 ${bldTotal}석`}/>
         <Card icon={ICON.user} bg="#dcebff" n={counts.occupied} l="사용 중" hint={`사용률 ${rate}%`}/>
         <Card icon={ICON.empty} bg="#dff6ec" n={counts.vacant} l="공석" hint="바로 배정 가능" color="#14885f"/>
         <Card icon={ICON.clock} bg="#fff4dc" n={counts.reserved} l="입사 예정" hint="배정 완료 · 입사 전"/>
@@ -526,7 +823,7 @@ export default function SeatMap({ employees, loadStrict, save, toast, Head, Card
       <div className="sm-bar">
         <div className="sm-grp">
           <span className="nx-selw"><select className="nx-sel sm-bsel" aria-label="건물 선택" value={bi} onChange={e => goFloor(parseInt(e.target.value, 10), 0)}>
-            {SEAT_BUILDINGS.map((b, i) => <option key={b.id} value={i}>{b.name}</option>)}
+            {SEAT_BUILDINGS.map((b, i) => <option key={b.id} value={i}>{bname(b)}</option>)}
           </select></span>
           <div className="sm-floors" role="tablist" aria-label="층 선택">
             {bld.floors.map((f, i) => <button type="button" key={f.id} role="tab" className={i === fi ? "on" : ""} onClick={() => goFloor(bi, i)}>{f.name}</button>)}
@@ -545,10 +842,12 @@ export default function SeatMap({ employees, loadStrict, save, toast, Head, Card
             {ST_ORDER.filter(k => counts[k] > 0 || k === "occupied" || k === "vacant" || k === "reserved").map(k => (
               <button type="button" key={k} className={"sm-lg" + (hl === k ? " on" : "")} title="이 상태만 강조" onClick={() => setHl(h => (h === k ? null : k))}><i style={{ background: ST[k].c }}/>{ST[k].l}<b>{counts[k]}</b></button>))}
           </div>
-          <button type="button" className="nx-plus" disabled={!ready} onClick={startEdit}>배치 편집</button>
+          <button type="button" className="nx-plus" disabled={!ready || !!picking} onClick={startEdit}>배치 편집</button>
         </div>)}
       </div>
-      <div className={"sm-stage" + (editing ? " editing" : "")} ref={stageRef}>
+      <div className="sm-cols">
+      {orgPanel}
+      <div className={"sm-stage" + (editing ? " editing" : "") + (picking ? " picking" : "")} style={picking && draft ? { "--pc": draft.color } : undefined} ref={stageRef}>
         <svg ref={svgRef} className={"sm-svg" + (panning ? " panning" : "") + (editing ? " editing" : "") + (hl ? " hl-" + hl : "") + (view.k < 0.8 ? " zoom-far" : "")}
           onPointerDown={onDown} onMouseMove={onHover} onMouseLeave={() => setTip(null)}>
           <defs>
@@ -562,10 +861,16 @@ export default function SeatMap({ employees, loadStrict, save, toast, Head, Card
           <button type="button" title="축소" onClick={() => zoomCenter(1 / 1.25)}>−</button><span>{Math.round(view.k / fitK * 100)}%</span><button type="button" title="확대" onClick={() => zoomCenter(1.25)}>＋</button>
           <button type="button" className="txt" title="전체가 보이게" onClick={fit}>맞춤</button>
         </div>
-        <div className="sm-hint">{editing ? "좌석을 끌어 옮기세요 · 빈 곳을 끌면 화면 이동 · 저장을 눌러야 유지됩니다" : "빈 곳을 끌면 이동 · 마우스 휠로 확대/축소 · 좌석을 누르면 상세"}</div>
-        {tip && <div className="sm-tip" style={{ left: tip.x, top: tip.y }}>{tip.a}{tip.b && <small>{tip.b}</small>}</div>}
-        {drawer}
+        {picking && draft && (<div className="sm-banner"><i style={{ background: draft.color }}/><span>‘{pickName}’ 좌석을 눌러 고르세요 — {hlCount}석 선택됨</span>
+          <button type="button" className="sm-pill blue" onClick={() => setPicking(null)}>완료</button></div>)}
+        {!picking && active && hlOrg && (<div className="sm-focus"><i style={{ background: hlOrg.color }}/><span>{hlOrg.label} {hlCount}석 표시 중</span>
+          <button type="button" onClick={() => setActive(null)}>끄기</button></div>)}
+        <div className="sm-hint">{picking ? "좌석을 누르면 넣고 빼집니다 · 빈 곳을 끌면 화면 이동" : editing ? "좌석을 끌어 옮기세요 · 빈 곳을 끌면 화면 이동 · 저장을 눌러야 유지됩니다" : "빈 곳을 끌면 이동 · 마우스 휠로 확대/축소 · 좌석을 누르면 상세"}</div>
+        {tip && <div className="sm-tip" style={{ left: tip.x, top: tip.y }}>{tip.a}{tip.b && <small>{tip.b}</small>}{tip.c && <em>{tip.c}</em>}</div>}
+        {!picking && drawer}
       </div>
+      </div>
+      {orgModal}
     </div>
   </div>);
 }
