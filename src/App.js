@@ -1,28 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 
-// ── 알림 메일 ──────────────────────────────────────────────
-// 2026-11-30 개인 Gmail(EmailJS) → 회사 Supabase 발송 창구(checklist-notify)로 교체.
-// 받는 사람은 창구 쪽에서 insa@bimatrix.co.kr 로 고정돼 있다. 창구 코드: supabase/functions/checklist-notify/index.ts
-const NOTIFY_FN   = "https://hontxxomiezpikjgwayv.supabase.co/functions/v1/checklist-notify";
-const NOTIFY_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhvbnR4eG9taWV6cGlramd3YXl2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzgwODkzODgsImV4cCI6MjA5MzY2NTM4OH0.l6oiw0zbWvpQ7DeJZLAm1gjNWaojfhPYQKuc1sdo5Rg";
-
-async function sendEmail(subject, body){
-  try{
-    const r = await fetch(NOTIFY_FN, {
-      method:"POST",
-      headers:{"Content-Type":"application/json", apikey:NOTIFY_ANON, Authorization:`Bearer ${NOTIFY_ANON}`},
-      body:JSON.stringify({subject, body}),
-    });
-    const d = await r.json().catch(()=>({}));
-    if(!r.ok || !d.ok) throw new Error(d.text || `HTTP ${r.status}`);
-    return true;
-  } catch(e){
-    console.error("메일 발송 오류:",e);
-    return false;
-  }
-}
-// ──────────────────────────────────────────────────────────
-
 const DEFAULT_TEMPLATE = [
   { id:"cat_1", category:"입사 2주 전", dueDays:-14, color:"#9B59B6",
     items:[{id:"c01",label:"근로계약서 서명 및 제출"},{id:"c02",label:"개인정보 수집·이용 동의서 제출"},
@@ -57,7 +34,6 @@ const calcProgress = (checks,tpl) => { const all=(tpl||[]).flatMap(c=>c.items); 
 const getEffDue = (itemId,catDueDays,ov) => ov?.[itemId]??catDueDays;
 const isOverdue = (joinDate,dueDays,checked) => !checked && daysBetween(joinDate)>dueDays;
 const fmtD = v => v < 0 ? `D${v}` : `D+${v}`;
-const fmtDeadline = (baseDate, dueDays) => { const d=new Date(baseDate); d.setDate(d.getDate()+dueDays); return `${d.getFullYear()}년 ${d.getMonth()+1}월 ${d.getDate()}일`; };
 const fmtDT = iso => { if(!iso)return""; const d=new Date(iso); return `${d.getFullYear()}.${String(d.getMonth()+1).padStart(2,"0")}.${String(d.getDate()).padStart(2,"0")} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`; };
 
 
@@ -787,9 +763,6 @@ function AdminDetail({employee:initEmp,checks:initChecks,tpl:initTpl,onBack}){
   const [bulkDueMode,setBulkDueMode]=useState("delta");
   const [bulkDueDelta,setBulkDueDelta]=useState("");
   const [bulkDueValues,setBulkDueValues]=useState({});
-  const [mailModal,setMailModal]=useState(null);
-  const [mailSubject,setMailSubject]=useState("");
-  const [mailBody,setMailBody]=useState("");
   const [noteModal,setNoteModal]=useState(null);
   const [noteText,setNoteText]=useState("");
   const [deleteConfirm,setDeleteConfirm]=useState(null);
@@ -936,32 +909,6 @@ const [rejectReason,setRejectReason]=useState("");
     setEditItemId(null); setEditItemVal("");
   }
 
-  function openMailFromToolbar(){
-    if(!selectedItem){toast("항목을 먼저 선택해주세요.","warning");return;}
-    const cat=tpl.find(c=>c.items.find(i=>i.id===selectedItem.itemId));
-    const item=cat?.items.find(i=>i.id===selectedItem.itemId); if(!item||!cat)return;
-    const effDue=getEffDue(item.id,cat.dueDays,itemOverrides);
-    setMailSubject(`[온보딩 알림] ${emp.name}님 - "${item.label}" 미완료 안내`);
-    setMailBody(`안녕하세요, ${emp.name}님.\n\n다음 온보딩 항목이 아직 완료되지 않았습니다.\n\n▶ ${item.label}\n   (제출 기한: ${fmtDeadline(emp.joinDate, effDue)}까지)\n\n기한 내에 완료해주시기 바랍니다.\n\n인사팀 드림`);
-    setMailModal({item,cat});
-  }
-  async function sendItemMail(){
-    const ok=await sendEmail(mailSubject,mailBody);
-    toast(ok?"✉️ 알림 메일이 발송되었습니다.":"메일 발송 실패. 잠시 후 다시 시도해 주세요.",ok?"success":"error");
-    setMailModal(null);
-  }
-  async function sendAllMail(){
-    const over=[];
-    tpl.forEach(cat=>cat.items.forEach(item=>{
-      const effDue=getEffDue(item.id,cat.dueDays,itemOverrides);
-      if(!checks[item.id]&&isOverdue(emp.joinDate,effDue,false))over.push({label:item.label,deadline:fmtDeadline(emp.joinDate,effDue)});
-    }));
-    if(!over.length){toast("기한 초과된 미완료 항목이 없습니다.","info");return;}
-    const body=`안녕하세요.\n\n${emp.name}님(${emp.department} / ${emp.position})의 다음 항목들이 기한 내에 완료되지 않았습니다:\n\n${over.map(o=>`• ${o.label}\n  → 제출 기한: ${o.deadline}까지`).join("\n\n")}\n\n기한 내에 완료해주시기 바랍니다.\n\n인사팀 드림`;
-    const ok=await sendEmail(`[온보딩 알림] ${emp.name}님 미완료 항목 안내`,body);
-    toast(ok?`${over.length}개 미완료 항목 알림 발송 완료`:"메일 발송 실패. 잠시 후 다시 시도해 주세요.",ok?"success":"error");
-  }
-
   function openNoteFromToolbar(){
     if(!selectedItem){toast("항목을 먼저 선택해주세요.","warning");return;}
     setNoteModal({itemId:selectedItem.itemId,label:selectedItem.label});
@@ -1055,7 +1002,6 @@ const filteredExtReqs=extReqs.slice().reverse().filter(r=>{
             <SBtn onClick={openBulkDue}     bg="rgba(255,255,255,.18)" hoverBg="rgba(255,255,255,.35)" color="#fff" style={{padding:"5px 9px",fontSize:11,borderRadius:7,border:"1px solid rgba(255,255,255,.3)"}}>📅 기한일괄</SBtn>
             <SBtn onClick={()=>setAddCatModal(true)} bg="rgba(255,255,255,.18)" hoverBg="rgba(255,255,255,.35)" color="#fff" style={{padding:"5px 9px",fontSize:11,borderRadius:7,border:"1px solid rgba(255,255,255,.3)"}}>＋ 카테고리</SBtn>
             {isCustomTpl&&<SBtn onClick={()=>setResetConfirm(true)} bg="rgba(255,255,255,.18)" hoverBg="rgba(255,255,255,.35)" color="#fff" style={{padding:"5px 9px",fontSize:11,borderRadius:7,border:"1px solid rgba(255,255,255,.3)"}}>↩️ 기본 명단으로</SBtn>}
-            <SBtn onClick={sendAllMail}     bg="rgba(255,255,255,.18)" hoverBg="rgba(255,255,255,.35)" color="#fff" style={{padding:"5px 9px",fontSize:11,borderRadius:7,border:"1px solid rgba(255,255,255,.3)"}}>📧 일괄알림</SBtn>
           </div>
         </div>
 
@@ -1136,7 +1082,6 @@ const filteredExtReqs=extReqs.slice().reverse().filter(r=>{
         <IBtn icon="📅" label="기한" onClick={openItemDueModal} active={toolbarActive&&itemDueModal} disabled={!toolbarActive} color="#9B59B6"/>
         <IBtn icon="💬" label="메모" onClick={openNoteFromToolbar} disabled={!toolbarActive} color="#F5A623"/>
         <IBtn icon="✏️" label="이름수정" onClick={()=>{if(!selectedItem){toast("항목을 먼저 선택해주세요.","warning");return;} setEditItemId(selectedItem.itemId); setEditItemVal(selectedItem.label);}} disabled={!toolbarActive} color="#2563eb"/>
-        <IBtn icon="📧" label="알림" onClick={openMailFromToolbar} disabled={!toolbarActive||!!checks[selectedItem?.itemId]} color="#e5484d"/>
         <IBtn icon="🗑" label="삭제" onClick={deleteFromToolbar} disabled={!toolbarActive} color="#e5484d"/>
         {selectedItem&&itemOverrides[selectedItem.itemId]!==undefined&&(
           <SBtn onClick={()=>clearItemDue(selectedItem.itemId)} bg="#f3eeff" color="#9B59B6" style={{fontSize:10,marginLeft:4}}>↩️ 기한초기화</SBtn>
@@ -1359,16 +1304,6 @@ const filteredExtReqs=extReqs.slice().reverse().filter(r=>{
       </Modal>
     )}
 
-    {mailModal&&(
-      <Modal title={`📧 개별 메일 발송`} onClose={()=>setMailModal(null)} width={520}>
-        <div style={{background:"#f8faff",borderRadius:10,padding:"11px 14px",marginBottom:14,fontSize:13}}>
-          <span style={{color:"#6b7a99"}}>수신: </span><span style={{fontWeight:700,color:"#151c2e"}}>{emp.name} {emp.email?`(${emp.email})`:""}</span>
-        </div>
-        <Field label="제목"><FI value={mailSubject} onChange={e=>setMailSubject(e.target.value)}/></Field>
-        <Field label="내용"><textarea value={mailBody} onChange={e=>setMailBody(e.target.value)} style={{width:"100%",height:150,padding:"10px 13px",borderRadius:9,border:"1.5px solid #e3e9f2",fontSize:13,outline:"none",boxSizing:"border-box",resize:"vertical",fontFamily:"inherit",lineHeight:1.6}}/></Field>
-        <div style={{display:"flex",gap:10,marginTop:4}}><PBtn onClick={sendItemMail} color="#e5484d" style={{flex:1}}>📧 발송</PBtn><OBtn onClick={()=>setMailModal(null)} style={{flex:1}}>취소</OBtn></div>
-      </Modal>
-    )}
 
     {noteModal&&(
       <Modal title={`💬 인사팀 메모`} onClose={()=>{setNoteModal(null);setNoteText("");}} titleColor="#c07800">
@@ -1418,9 +1353,6 @@ function OffboardingDetail({employee, checks:initChecks, tpl:initTpl, onBack, is
   const [deleteConfirm,setDeleteConfirm]=useState(null);
   const [noteModal,setNoteModal]=useState(null);
   const [noteText,setNoteText]=useState("");
-  const [mailModal,setMailModal]=useState(null);
-  const [mailSubject,setMailSubject]=useState("");
-  const [mailBody,setMailBody]=useState("");
   const [showSurvey,setShowSurvey]=useState(false);
   const [surveyDone,setSurveyDone]=useState(false);
   const [survey,setSurvey]=useState(null);
@@ -1483,18 +1415,6 @@ function OffboardingDetail({employee, checks:initChecks, tpl:initTpl, onBack, is
     setDeleteConfirm(null); toast("항목이 삭제되었습니다.","info");
   }
 
-  function openMail(item){
-    const effDue=itemOverrides[item.id]??item.catDueDays;
-    setMailSubject(`[퇴사 처리 알림] ${employee.name}님 - "${item.label}" 미완료 안내`);
-    setMailBody(`안녕하세요, ${employee.name}님.\n\n다음 퇴사 처리 항목이 아직 완료되지 않았습니다.\n\n▶ ${item.label}\n   (처리 기한: ${fmtDeadline(employee.leaveDate, effDue)}까지)\n\n기한 내에 완료해주시기 바랍니다.\n\n인사팀 드림`);
-    setMailModal(item);
-  }
-
-  async function sendMail(){
-    const ok=await sendEmail(mailSubject,mailBody);
-    toast(ok?"✉️ 알림 메일이 발송되었습니다.":"메일 발송 실패. 잠시 후 다시 시도해 주세요.",ok?"success":"error");
-    setMailModal(null);
-  }
 
   async function saveNote(){
     if(!noteText.trim()){toast("메모 내용을 입력하세요.","warning");return;}
@@ -1655,7 +1575,6 @@ function OffboardingDetail({employee, checks:initChecks, tpl:initTpl, onBack, is
               {isAdmin&&(
                 <div style={{display:"flex",gap:4,marginLeft:4}} onClick={e=>e.stopPropagation()}>
                   <SBtn onClick={()=>{setNoteModal(item);setNoteText(note?.text||"");}} bg="#fffbf0" color="#c07800" style={{fontSize:11,padding:"3px 7px"}}>💬</SBtn>
-                  <SBtn onClick={()=>openMail(item)} bg="#fff0f0" color="#e5484d" style={{fontSize:11,padding:"3px 7px"}} disabled={isDone}>📧</SBtn>
                   <SBtn onClick={()=>setDeleteConfirm({catId:item.catId,itemId:item.id,label:item.label})} bg="#fff0f0" color="#e5484d" style={{fontSize:11,padding:"3px 7px"}}>🗑</SBtn>
                 </div>
               )}
@@ -1740,15 +1659,6 @@ function OffboardingDetail({employee, checks:initChecks, tpl:initTpl, onBack, is
       </Modal>
     )}
 
-    {mailModal&&(
-      <Modal title="📧 알림 메일 발송" onClose={()=>setMailModal(null)} width={500}>
-        <Field label="수신자"><div style={{fontSize:13,color:"#151c2e",padding:"4px 0"}}>{employee.email||"(이메일 미등록)"}</div></Field>
-        <Field label="제목"><FI value={mailSubject} onChange={e=>setMailSubject(e.target.value)}/></Field>
-        <Field label="내용"><textarea value={mailBody} onChange={e=>setMailBody(e.target.value)} rows={6}
-          style={{width:"100%",padding:"10px 13px",borderRadius:9,border:"1.5px solid #e3e9f2",fontSize:13,outline:"none",resize:"vertical",fontFamily:"inherit",boxSizing:"border-box"}}/></Field>
-        <div style={{display:"flex",gap:10,marginTop:8}}><PBtn onClick={sendMail} style={{flex:1}}>메일 앱으로 열기</PBtn><OBtn onClick={()=>setMailModal(null)} style={{flex:1}}>취소</OBtn></div>
-      </Modal>
-    )}
   </div>);
 }
 
@@ -1858,6 +1768,16 @@ function LineChartSvg({labels,series,height=230,width=620,onMonthDbl}){
     </div>
   </div>);
 }
+// 명단 순서 끌어 옮기기 손잡이·놓일 자리 표시 (입사자·퇴사자 표 공용)
+const DRAG_CSS=`
+              .emp-handle{display:inline-block;touch-action:none;padding:4px 5px;border-radius:6px;font-size:16px;line-height:1;color:#a9b4c8;cursor:grab;user-select:none}
+              .emp-handle:hover{background:#e8efff;color:#2563eb}
+              .emp-handle:active{cursor:grabbing}
+              tr.emp-dragging>td{opacity:.4;background:#eaf1ff}
+              tr.emp-drop-before>td{box-shadow:inset 0 3px 0 #2563eb;background:#f2f7ff}
+              tr.emp-drop-after>td{box-shadow:inset 0 -3px 0 #2563eb;background:#f2f7ff}
+            `;
+
 function AdminDashboard({onBack}){
   const [employees,setEmployees]=useState([]);
   const [checksMap,setChecksMap]=useState({});
@@ -1895,6 +1815,7 @@ function AdminDashboard({onBack}){
   // 입사자 명단 '내 순서' (2026-12-02 요청): 사번 왼쪽 손잡이를 끌어 놓으면 그 순서를 kv `employees_order`(사람 id 배열)에 따로 저장한다.
   // employees 명단 자체는 건드리지 않는다 — 채용 보드도 그 명단에 쓰기 때문.
   const [empOrder,setEmpOrder]=useState([]);
+  const [offOrder,setOffOrder]=useState([]); // 퇴사자 명단 '내 순서' — kv `offboarding_employees_order`
   const orderInit=useRef(false);   // 저장된 순서가 있으면 처음 열 때 한 번만 '내 순서'로 보여 준다
   const dragIdRef=useRef(null);
   const dropRef=useRef(null);
@@ -1902,7 +1823,7 @@ function AdminDashboard({onBack}){
   const [dragId,setDragId]=useState(null);
   const [dropAt,setDropAt]=useState(null); // {id, pos:"before"|"after"}
   // 완료/진행 중 카드 더블클릭 상세
-  const [statusModal,setStatusModal]=useState(null); // {tab:"on"|"off", status:"완료"|"진행중"}
+  const [statusModal,setStatusModal]=useState(null); // 완료/진행 중 카드 클릭 명단 {tab:"on"|"off", status:"완료"|"진행중"}
   const [kpiModal,setKpiModal]=useState(null); // 통계 '한눈에 보기' 더블클릭 상세: "join"|"leave"|"net"
   const [monthModal,setMonthModal]=useState(null); // 월간 추이 그래프 더블클릭 상세: "2026-10" 같은 달
   // 통계 탭: 입퇴사율 계산 기준 인원 (kv_store에 저장)
@@ -1922,13 +1843,17 @@ function AdminDashboard({onBack}){
   const [filterOffStatus,setFilterOffStatus]=useState("전체");
 
   const reload=useCallback(async()=>{
-    const [emps,t,er,offEmpsRaw,offTplRaw,rlReqs,ord]=await Promise.all([
+    const [emps,t,er,offEmpsRaw,offTplRaw,rlReqs,ord,offOrd]=await Promise.all([
       load("employees",true),load("checklist_template",true),load("ext_requests_all",true),
       load("offboarding_employees",true),load("offboarding_template",true),
-      load("relogin_requests",true),load("employees_order",true),
+      load("relogin_requests",true),load("employees_order",true),load("offboarding_employees_order",true),
     ]);
     const ordList=Array.isArray(ord)?ord:[]; setEmpOrder(ordList);
-    if(!orderInit.current){orderInit.current=true; if(ordList.length)setSortOn({key:"manual",dir:1});}
+    const offOrdList=Array.isArray(offOrd)?offOrd:[]; setOffOrder(offOrdList);
+    if(!orderInit.current){orderInit.current=true;
+      if(ordList.length)setSortOn({key:"manual",dir:1});
+      if(offOrdList.length)setSortOff({key:"manual",dir:1});
+    }
     const empList=emps||[]; setEmployees(empList); setTpl(t||DEFAULT_TEMPLATE); setAllExtReqs(er||[]); setReloginReqs(rlReqs||[]);
     const map={},tplM={}; await Promise.all(empList.map(async e=>{
       const [c,pt]=await Promise.all([load(`checks_${e.id}`,true),load(`emp_tpl_${e.id}`,true)]);
@@ -1978,14 +1903,6 @@ function AdminDashboard({onBack}){
     toast(`${offEditForm.name}님 정보가 수정되었습니다.`,"success"); reload();
   }
 
-  async function sendReminder(emp){
-    const ch=checksMap[emp.id]||[]; const over=[];
-    tplOf(emp).forEach(cat=>cat.items.forEach(item=>{if(!ch[item.id]&&isOverdue(emp.joinDate,cat.dueDays,false))over.push({label:item.label,deadline:fmtDeadline(emp.joinDate,cat.dueDays)});}));
-    if(!over.length){toast("미수행 기한 초과 항목이 없습니다.","info");return;}
-    const body=`안녕하세요.\n\n${emp.name}님(${emp.department} / ${emp.position})의 다음 항목들이 기한 내에 완료되지 않았습니다:\n\n${over.map(o=>`• ${o.label}\n  → 제출 기한: ${o.deadline}까지`).join("\n\n")}\n\n기한 내에 완료해주시기 바랍니다.\n\n인사팀 드림`;
-    const ok=await sendEmail(`[온보딩 알림] ${emp.name}님 미완료 항목 안내`,body);
-    toast(ok?`${emp.name}님 알림 발송 완료 (${over.length}개)`:"메일 발송 실패. 잠시 후 다시 시도해 주세요.",ok?"success":"error");
-  }
 
   function handleRowClick(emp){
     const now=Date.now();
@@ -2038,7 +1955,7 @@ function AdminDashboard({onBack}){
   // 열 정렬: 클릭=오름차순, 더블클릭=내림차순
   function sortVal(e,key,isOff){
     switch(key){
-      case "manual":return empOrder.indexOf(e.id); // 순서에 아직 없는 새 입사자는 -1 → 맨 위
+      case "manual":return (isOff?offOrder:empOrder).indexOf(e.id); // 순서에 아직 없는 새 사람은 -1 → 맨 위
       case "empId":return empIdNum(e.empId);
       case "name":return e.name||"";
       case "department":return e.department||"";
@@ -2057,24 +1974,26 @@ function AdminDashboard({onBack}){
       if(ua!==ub)return ua?1:-1; // 서열 미정 직급은 오름/내림 무관 항상 맨 뒤
     }
     if(typeof va==="string")return sort.dir*va.localeCompare(vb,"ko");
-    if(sort.key==="manual"&&va===vb)return (new Date(b.joinDate).getTime()||0)-(new Date(a.joinDate).getTime()||0);
+    if(sort.key==="manual"&&va===vb){const k=isOff?"leaveDate":"joinDate";return (new Date(b[k]).getTime()||0)-(new Date(a[k]).getTime()||0);}
     return sort.dir*(va-vb);
   }
 
   // ── 입사자 순서 끌어 옮기기 (손잡이를 누른 채 움직이는 마우스를 직접 따라간다) ──
-  async function moveEmp(from,drop){
+  async function moveEmp(from,drop,isOff){
     if(!from||!drop||from===drop.id)return;
-    // 지금 보이는 순서(필터로 가려진 사람 포함)를 그대로 '내 순서'로 삼고, 끌어온 사람만 자리를 옮긴다
-    const ids=employees.slice().sort((a,b)=>cmpEmp(a,b,sortOn,false)).map(x=>x.id).filter(id=>id!==from);
+    // 지금 보이는 순서(필터로 가려졌거나 완료돼 빠진 사람 포함)를 그대로 '내 순서'로 삼고, 끌어온 사람만 자리를 옮긴다
+    const key=isOff?"offboarding_employees_order":"employees_order";
+    const ids=(isOff?offEmps:employees).slice().sort((a,b)=>cmpEmp(a,b,isOff?sortOff:sortOn,isOff)).map(x=>x.id).filter(id=>id!==from);
     const at=ids.indexOf(drop.id); if(at<0)return;
     ids.splice(drop.pos==="before"?at:at+1,0,from);
-    setEmpOrder(ids); setSortOn({key:"manual",dir:1});
-    await save("employees_order",ids,true);
-    const back=await load("employees_order",true);
+    if(isOff){setOffOrder(ids); setSortOff({key:"manual",dir:1});}
+    else{setEmpOrder(ids); setSortOn({key:"manual",dir:1});}
+    await save(key,ids,true);
+    const back=await load(key,true);
     if(!Array.isArray(back)||back.join()!==ids.join())toast("순서 저장에 실패했습니다. 잠시 후 다시 시도해 주세요.","error");
   }
   moveEmpRef.current=moveEmp;
-  function onHandleDown(e,emp){
+  function onHandleDown(e,emp,isOff){
     if(e.button!=null&&e.button!==0)return;
     e.preventDefault(); e.stopPropagation();
     dragIdRef.current=emp.id; dropRef.current=null; setDragId(emp.id); setDropAt(null);
@@ -2097,13 +2016,30 @@ function AdminDashboard({onBack}){
       body.style.userSelect=prevSel; body.style.cursor=prevCur;
       const from=dragIdRef.current, drop=dropRef.current;
       dragIdRef.current=null; dropRef.current=null; setDragId(null); setDropAt(null);
-      if(commit)moveEmpRef.current(from,drop);
+      if(commit)moveEmpRef.current(from,drop,isOff);
     };
     const onUp=()=>finish(true), onCancel=()=>finish(false);
     const onKey=ev=>{if(ev.key==="Escape")finish(false);}; // Esc = 취소
     window.addEventListener("pointermove",onMove); window.addEventListener("pointerup",onUp);
     window.addEventListener("pointercancel",onCancel); window.addEventListener("keydown",onKey);
   }
+  const orderTh=(sort,setSort,order)=>(
+    <th onClick={()=>setSort({key:"manual",dir:1})}
+      title={order.length?"직접 정한 순서로 보기":"손잡이(⠿)를 끌어 순서를 바꿀 수 있습니다"}
+      style={{padding:"10px 4px 10px 12px",width:30,textAlign:"center",fontSize:11,fontWeight:700,whiteSpace:"nowrap",userSelect:"none",
+        color:sort.key==="manual"?"#2563eb":"#66718c",cursor:"pointer"}}>
+      {sort.key==="manual"?"내 순서":"순서"}
+    </th>
+  );
+  const handleTd=(emp,isOff)=>(
+    <td style={{padding:"12px 4px 12px 12px",textAlign:"center",width:30}}>
+      <span className="emp-handle" title="끌어서 순서 바꾸기" aria-label="끌어서 순서 바꾸기"
+        onClick={e=>e.stopPropagation()}
+        onPointerDown={e=>onHandleDown(e,emp,isOff)}>⠿</span>
+    </td>
+  );
+  const rowCls=emp=>"emp-row"+(dragId===emp.id?" emp-dragging":"")
+    +(dropAt&&dropAt.id===emp.id&&dragId&&dragId!==emp.id?(dropAt.pos==="before"?" emp-drop-before":" emp-drop-after"):"");
   const sortableTh=(cols,sort,setSort)=>cols.map(c=>(
     <th key={c.h}
       onClick={c.k?()=>setSort(s=>s.key===c.k?{key:c.k,dir:-s.dir}:{key:c.k,dir:1}):undefined}
@@ -2117,7 +2053,8 @@ function AdminDashboard({onBack}){
 
   const filtered=employees.filter(e=>{
     const p=calcProgress(checksMap[e.id]||{},tplOf(e));
-    const ok=filterStatus==="전체"||(filterStatus==="완료"&&p.pct===100)||(filterStatus==="진행중"&&p.pct>0&&p.pct<100)||(filterStatus==="미시작"&&p.pct===0);
+    if(p.pct===100)return false; // 완료된 사람은 목록에서 빼고 위 '완료' 카드에서 본다 (자료는 그대로 보존)
+    const ok=filterStatus==="전체"||(filterStatus==="진행중"&&p.pct>0&&p.pct<100)||(filterStatus==="미시작"&&p.pct===0);
     return(filterDept==="전체"||e.department===filterDept)&&ok;
   }).sort((a,b)=>cmpEmp(a,b,sortOn,false));
 
@@ -2198,7 +2135,6 @@ const filteredExt=allExtReqs.filter(r=>{
               </button>
             )}
             {activeTab==="onboarding"&&<>
-              <SBtn onClick={()=>employees.forEach(sendReminder)} bg="rgba(255,255,255,.18)" color="#fff" style={{padding:"7px 12px",fontSize:12,borderRadius:9,border:"1px solid rgba(255,255,255,.3)"}}>📧 전체 알림</SBtn>
               <SBtn onClick={()=>setShowAdd(true)} bg="#fff" color="#2563eb" style={{padding:"7px 12px",fontSize:12,borderRadius:9,fontWeight:700}}>＋ 입사자</SBtn>
             </>}
             {activeTab==="offboarding"&&(
@@ -2295,13 +2231,13 @@ const filteredExt=allExtReqs.filter(r=>{
             {label:"진행 중",value:employees.filter(e=>{const p=calcProgress(checksMap[e.id]||{},tplOf(e)).pct;return p>0&&p<100;}).length,red:false,icon:"🔄",st:"진행중"},
             {label:"미시작",value:employees.filter(e=>calcProgress(checksMap[e.id]||{},tplOf(e)).pct===0).length,red:true,icon:"⚠️"},
           ].map(c=>(
-            <div key={c.label} onDoubleClick={c.st?()=>setStatusModal({tab:"on",status:c.st}):undefined}
+            <div key={c.label} onClick={c.st?()=>setStatusModal({tab:"on",status:c.st}):undefined}
               style={{background:"#fff",borderRadius:14,padding:"18px 20px",boxShadow:"0 2px 12px rgba(30,50,120,.07)",
                 cursor:c.st?"pointer":"default",userSelect:c.st?"none":"auto"}}>
               <div style={{fontSize:20,marginBottom:6}}>{c.icon}</div>
               <div style={{fontSize:26,fontWeight:800,color:c.red?"#e5484d":"#3a3a4a"}}>{c.value}</div>
               <div style={{fontSize:13,color:"#b0b8c8",fontWeight:500,marginTop:2}}>{c.label}</div>
-              {c.st&&<div style={{fontSize:10,color:"#c5cbe0",marginTop:4,fontWeight:600}}>더블클릭 상세보기</div>}
+              {c.st&&<div style={{fontSize:10,color:"#c5cbe0",marginTop:4,fontWeight:600}}>클릭 → 명단 보기</div>}
             </div>
           ))}
         </div>
@@ -2313,13 +2249,13 @@ const filteredExt=allExtReqs.filter(r=>{
             {label:"진행 중",value:offEmps.filter(e=>{const p=calcProgress(offChecksMap[e.id]||{},offTplOf(e)).pct;return p>0&&p<100;}).length,red:false,icon:"🔄",st:"진행중"},
             {label:"미시작",value:offEmps.filter(e=>calcProgress(offChecksMap[e.id]||{},offTplOf(e)).pct===0).length,red:true,icon:"⏳"},
           ].map(c=>(
-            <div key={c.label} onDoubleClick={c.st?()=>setStatusModal({tab:"off",status:c.st}):undefined}
+            <div key={c.label} onClick={c.st?()=>setStatusModal({tab:"off",status:c.st}):undefined}
               style={{background:"#fff",borderRadius:14,padding:"18px 20px",boxShadow:"0 2px 12px rgba(30,50,120,.07)",
                 cursor:c.st?"pointer":"default",userSelect:c.st?"none":"auto"}}>
               <div style={{fontSize:20,marginBottom:6}}>{c.icon}</div>
               <div style={{fontSize:26,fontWeight:800,color:c.red?"#e5484d":"#3a3a4a"}}>{c.value}</div>
               <div style={{fontSize:13,color:"#b0b8c8",fontWeight:500,marginTop:2}}>{c.label}</div>
-              {c.st&&<div style={{fontSize:10,color:"#c5cbe0",marginTop:4,fontWeight:600}}>더블클릭 상세보기</div>}
+              {c.st&&<div style={{fontSize:10,color:"#c5cbe0",marginTop:4,fontWeight:600}}>클릭 → 명단 보기</div>}
             </div>
           ))}
         </div>
@@ -2447,12 +2383,12 @@ const filteredExt=allExtReqs.filter(r=>{
         <div style={{padding:"13px 18px",borderBottom:"1px solid #f0f4fa",display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:10}}>
           <span style={{fontWeight:700,fontSize:15,color:"#151c2e"}}>입사자 현황</span>
           <div style={{display:"flex",gap:9,alignItems:"center",flexWrap:"wrap"}}>
-            <span style={{fontSize:11,color:"#66718c"}}>⠿ 끌기 → 순서 변경 · 행 더블클릭 → 상세보기</span>
+            <span style={{fontSize:11,color:"#66718c"}}>⠿ 끌기 → 순서 변경 · 행 더블클릭 → 상세보기 · 완료 인원은 위 '완료' 카드</span>
             <select value={filterDept} onChange={e=>setFilterDept(e.target.value)} style={{padding:"5px 10px",borderRadius:8,border:"1.5px solid #e3e9f2",fontSize:13,color:"#151c2e",outline:"none"}}>
               {depts.map(d=><option key={d}>{d}</option>)}
             </select>
             <select value={filterStatus} onChange={e=>setFilterStatus(e.target.value)} style={{padding:"5px 10px",borderRadius:8,border:"1.5px solid #e3e9f2",fontSize:13,color:"#151c2e",outline:"none"}}>
-              {["전체","완료","진행중","미시작"].map(s=><option key={s}>{s}</option>)}
+              {["전체","진행중","미시작"].map(s=><option key={s}>{s}</option>)}
             </select>
           </div>
         </div>
@@ -2466,23 +2402,11 @@ const filteredExt=allExtReqs.filter(r=>{
           </div>
         ):(
           <div style={{overflowX:"auto"}}>
-            <style>{`
-              .emp-handle{display:inline-block;touch-action:none;padding:4px 5px;border-radius:6px;font-size:16px;line-height:1;color:#a9b4c8;cursor:grab;user-select:none}
-              .emp-handle:hover{background:#e8efff;color:#2563eb}
-              .emp-handle:active{cursor:grabbing}
-              tr.emp-dragging>td{opacity:.4;background:#eaf1ff}
-              tr.emp-drop-before>td{box-shadow:inset 0 3px 0 #2563eb;background:#f2f7ff}
-              tr.emp-drop-after>td{box-shadow:inset 0 -3px 0 #2563eb;background:#f2f7ff}
-            `}</style>
+            <style>{DRAG_CSS}</style>
             <table style={{width:"100%",borderCollapse:"collapse",fontSize:14}}>
               <thead>
                 <tr style={{background:"#f8faff"}}>
-                  <th onClick={()=>setSortOn({key:"manual",dir:1})}
-                    title={empOrder.length?"직접 정한 순서로 보기":"손잡이(⠿)를 끌어 순서를 바꿀 수 있습니다"}
-                    style={{padding:"10px 4px 10px 12px",width:30,textAlign:"center",fontSize:11,fontWeight:700,whiteSpace:"nowrap",userSelect:"none",
-                      color:sortOn.key==="manual"?"#2563eb":"#66718c",cursor:"pointer"}}>
-                    {sortOn.key==="manual"?"내 순서":"순서"}
-                  </th>
+                  {orderTh(sortOn,setSortOn,empOrder)}
                   {sortableTh([{h:"사번",k:"empId"},{h:"성명",k:"name"},{h:"부서",k:"department"},{h:"직급",k:"position"},
                     {h:"입사일",k:"joinDate"},{h:"경과일",k:"elapsed"},{h:"완료율",k:"pct"},{h:"상태",k:"status"},{h:"액션",k:null}],sortOn,setSortOn)}
                 </tr>
@@ -2494,18 +2418,13 @@ const filteredExt=allExtReqs.filter(r=>{
                   const sc=pct===100?"#27AE60":pct===0?"#e5484d":"#F5A623";
                   const st=pct===100?"완료":pct===0?"미시작":"진행중";
                   const empExtPending=allExtReqs.filter(r=>r.empId===emp.id&&r.status==="pending").length;
-                  const dropCls=dropAt&&dropAt.id===emp.id&&dragId&&dragId!==emp.id?(dropAt.pos==="before"?" emp-drop-before":" emp-drop-after"):"";
                   return(<tr key={emp.id} onClick={()=>handleRowClick(emp)}
-                    className={"emp-row"+(dragId===emp.id?" emp-dragging":"")+dropCls}
+                    className={rowCls(emp)}
                     data-emp-id={emp.id}
                     style={{borderBottom:"1px solid #f0f4fa",cursor:"pointer",transition:"background .15s"}}
                     onMouseEnter={e=>e.currentTarget.style.background="#f8faff"}
                     onMouseLeave={e=>e.currentTarget.style.background="transparent"}>
-                    <td style={{padding:"12px 4px 12px 12px",textAlign:"center",width:30}}>
-                      <span className="emp-handle" title="끌어서 순서 바꾸기" aria-label="끌어서 순서 바꾸기"
-                        onClick={e=>e.stopPropagation()}
-                        onPointerDown={e=>onHandleDown(e,emp)}>⠿</span>
-                    </td>
+                    {handleTd(emp,false)}
                     <td style={{padding:"12px 13px",color:"#66718c",textAlign:"center",fontSize:12}}>{emp.empId||"-"}</td>
                     <td style={{padding:"12px 13px",fontWeight:700,color:"#151c2e",textAlign:"center"}}>
                       <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:6}}>
@@ -2528,14 +2447,13 @@ const filteredExt=allExtReqs.filter(r=>{
                     <td style={{padding:"12px 13px",textAlign:"center"}}><Badge text={st} color={sc}/></td>
                     <td style={{padding:"12px 13px",textAlign:"center"}}>
                       <div style={{display:"flex",justifyContent:"center",gap:5}}>
-                        <SBtn onClick={e=>{e.stopPropagation();selectEditTarget(emp);setJoinModal(true);}} bg="#f0f4ff" color="#2563eb" style={{border:"1px solid #d5defc"}}>✏️ 정보변경</SBtn>
-                        <SBtn onClick={e=>{e.stopPropagation();sendReminder(emp);}} bg="#fff4f4" color="#e5484d" style={{border:"1px solid #ffcccc"}}>📧 알림</SBtn>
+                        <SBtn onClick={e=>{e.stopPropagation();selectEditTarget(emp);setJoinModal(true);}} bg="#f0f4ff" color="#2563eb" style={{border:"1px solid #d5defc"}}>✏️ 수정</SBtn>
                         <SBtn onClick={e=>{e.stopPropagation();deleteEmployee(emp.id);}} bg="#f4f7fb" color="#66718c" style={{border:"1px solid #e3e9f2"}}>삭제</SBtn>
                       </div>
                     </td>
                   </tr>);
                 })}
-                {filtered.length===0&&<tr><td colSpan={10} style={{padding:28,textAlign:"center",color:"#66718c",fontSize:13}}>필터 조건에 맞는 사원이 없습니다.</td></tr>}
+                {filtered.length===0&&<tr><td colSpan={10} style={{padding:28,textAlign:"center",color:"#66718c",fontSize:13}}>{filterDept==="전체"&&filterStatus==="전체"?"진행 중인 입사자가 없습니다. 완료된 인원은 위 '완료' 카드를 눌러 확인하세요.":"필터 조건에 맞는 사원이 없습니다."}</td></tr>}
               </tbody>
             </table>
           </div>
@@ -2547,19 +2465,20 @@ const filteredExt=allExtReqs.filter(r=>{
         const offDepts=["전체",...new Set(offEmps.map(e=>e.department))];
         const offFiltered=offEmps.filter(e=>{
           const p=calcProgress(offChecksMap[e.id]||{},offTplOf(e));
-          const ok=filterOffStatus==="전체"||(filterOffStatus==="완료"&&p.pct===100)||(filterOffStatus==="진행중"&&p.pct>0&&p.pct<100)||(filterOffStatus==="미시작"&&p.pct===0);
+          if(p.pct===100)return false; // 처리 완료된 사람은 목록에서 빼고 위 '처리 완료' 카드에서 본다 (자료는 그대로 보존)
+          const ok=filterOffStatus==="전체"||(filterOffStatus==="진행중"&&p.pct>0&&p.pct<100)||(filterOffStatus==="미시작"&&p.pct===0);
           return(filterOffDept==="전체"||e.department===filterOffDept)&&ok;
         }).sort((a,b)=>cmpEmp(a,b,sortOff,true));
         return(<div style={{background:"#fff",borderRadius:16,boxShadow:"0 2px 14px rgba(30,50,120,.07)",overflow:"hidden"}}>
           <div style={{padding:"13px 18px",borderBottom:"1px solid #f0f4fa",display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:10}}>
             <span style={{fontWeight:700,fontSize:15,color:"#151c2e"}}>퇴사자 현황</span>
             <div style={{display:"flex",gap:9,alignItems:"center",flexWrap:"wrap"}}>
-              <span style={{fontSize:11,color:"#66718c"}}>행 더블클릭 → 상세보기</span>
+              <span style={{fontSize:11,color:"#66718c"}}>⠿ 끌기 → 순서 변경 · 행 더블클릭 → 상세보기 · 완료 인원은 위 '처리 완료' 카드</span>
               <select value={filterOffDept} onChange={e=>setFilterOffDept(e.target.value)} style={{padding:"5px 10px",borderRadius:8,border:"1.5px solid #e3e9f2",fontSize:13,color:"#151c2e",outline:"none",fontFamily:"inherit"}}>
                 {offDepts.map(d=><option key={d}>{d}</option>)}
               </select>
               <select value={filterOffStatus} onChange={e=>setFilterOffStatus(e.target.value)} style={{padding:"5px 10px",borderRadius:8,border:"1.5px solid #e3e9f2",fontSize:13,color:"#151c2e",outline:"none",fontFamily:"inherit"}}>
-                {["전체","완료","진행중","미시작"].map(s=><option key={s}>{s}</option>)}
+                {["전체","진행중","미시작"].map(s=><option key={s}>{s}</option>)}
               </select>
             </div>
           </div>
@@ -2573,9 +2492,11 @@ const filteredExt=allExtReqs.filter(r=>{
             </div>
           ):(
             <div style={{overflowX:"auto"}}>
+              <style>{DRAG_CSS}</style>
               <table style={{width:"100%",borderCollapse:"collapse",fontSize:14}}>
                 <thead>
                   <tr style={{background:"#f8faff"}}>
+                    {orderTh(sortOff,setSortOff,offOrder)}
                     {sortableTh([{h:"사번",k:"empId"},{h:"성명",k:"name"},{h:"부서",k:"department"},{h:"직급",k:"position"},
                       {h:"퇴사일",k:"leaveDate"},{h:"경과일",k:"elapsed"},{h:"완료율",k:"pct"},{h:"상태",k:"status"},{h:"액션",k:null}],sortOff,setSortOff)}
                   </tr>
@@ -2587,9 +2508,11 @@ const filteredExt=allExtReqs.filter(r=>{
                     const sc=pct===100?"#27AE60":pct===0?"#66718c":"#F5A623";
                     const st=pct===100?"완료":pct===0?"미시작":"진행중";
                     return(<tr key={emp.id} onClick={()=>handleOffRowClick(emp)}
+                      className={rowCls(emp)} data-emp-id={emp.id}
                       style={{borderBottom:"1px solid #f0f4fa",cursor:"pointer",transition:"background .15s"}}
                       onMouseEnter={e=>e.currentTarget.style.background="#f8faff"}
                       onMouseLeave={e=>e.currentTarget.style.background="transparent"}>
+                      {handleTd(emp,true)}
                       <td style={{padding:"12px 13px",color:"#66718c",textAlign:"center",fontSize:12}}>{emp.empId||"-"}</td>
                       <td style={{padding:"12px 13px",fontWeight:700,color:"#151c2e",textAlign:"center"}}>{emp.name}</td>
                       <td style={{padding:"12px 13px",color:"#4a5568",textAlign:"center"}}>{emp.department}</td>
@@ -2607,13 +2530,13 @@ const filteredExt=allExtReqs.filter(r=>{
                       <td style={{padding:"12px 13px",textAlign:"center"}}><Badge text={st} color={sc}/></td>
                       <td style={{padding:"12px 13px",textAlign:"center"}}>
                         <div style={{display:"flex",justifyContent:"center",gap:5}}>
-                          <SBtn onClick={e=>{e.stopPropagation();openOffEdit(emp);}} bg="#fdf0f6" color="#e84c8b" style={{border:"1px solid #f7cfe0"}}>✏️ 정보변경</SBtn>
+                          <SBtn onClick={e=>{e.stopPropagation();openOffEdit(emp);}} bg="#fdf0f6" color="#e84c8b" style={{border:"1px solid #f7cfe0"}}>✏️ 수정</SBtn>
                           <SBtn onClick={e=>{e.stopPropagation();deleteOffboardingEmployee(emp.id);}} bg="#f4f7fb" color="#66718c" style={{border:"1px solid #e3e9f2"}}>삭제</SBtn>
                         </div>
                       </td>
                     </tr>);
                   })}
-                  {offFiltered.length===0&&<tr><td colSpan={9} style={{padding:28,textAlign:"center",color:"#66718c",fontSize:13}}>필터 조건에 맞는 사원이 없습니다.</td></tr>}
+                  {offFiltered.length===0&&<tr><td colSpan={10} style={{padding:28,textAlign:"center",color:"#66718c",fontSize:13}}>{filterOffDept==="전체"&&filterOffStatus==="전체"?"진행 중인 퇴사자가 없습니다. 완료된 인원은 위 '처리 완료' 카드를 눌러 확인하세요.":"필터 조건에 맞는 사원이 없습니다."}</td></tr>}
                 </tbody>
               </table>
             </div>
@@ -2724,7 +2647,7 @@ const filteredExt=allExtReqs.filter(r=>{
       return(
         <Modal title={`${isOff?"퇴사자":"입사자"} ${statusModal.status==="완료"?"✅ 완료":"🔄 진행 중"} (${rows.length}명)`}
           onClose={()=>setStatusModal(null)} width={620}>
-          <p style={{fontSize:12,color:"#66718c",margin:"0 0 10px"}}>행을 클릭하면 그 사람의 체크리스트 상세로 이동합니다.</p>
+          <p style={{fontSize:12,color:"#66718c",margin:"0 0 10px"}}>행을 더블클릭하면 그 사람의 체크리스트 상세로 이동합니다.{statusModal.status==="완료"?" 완료된 인원은 현황 목록에는 나오지 않고 여기에서만 보입니다.":""}</p>
           <div style={{maxHeight:380,overflowY:"auto",border:"1.5px solid #eef1f8",borderRadius:12}}>
             <table style={{width:"100%",borderCollapse:"collapse",fontSize:13}}>
               <thead><tr style={{background:"#f8faff",position:"sticky",top:0}}>
@@ -2734,8 +2657,8 @@ const filteredExt=allExtReqs.filter(r=>{
               <tbody>
                 {rows.map(e=>{
                   const p=calcProgress((isOff?offChecksMap:checksMap)[e.id]||{},isOff?offTplOf(e):tplOf(e)).pct;
-                  return(<tr key={e.id} onClick={()=>{setStatusModal(null);isOff?setSelectedOff(e):setSelected(e);}}
-                    style={{borderBottom:"1px solid #f0f4fa",cursor:"pointer"}}
+                  return(<tr key={e.id} onDoubleClick={()=>{setStatusModal(null);isOff?setSelectedOff(e):setSelected(e);}}
+                    style={{borderBottom:"1px solid #f0f4fa",cursor:"pointer",userSelect:"none"}}
                     onMouseEnter={ev=>ev.currentTarget.style.background="#f8faff"}
                     onMouseLeave={ev=>ev.currentTarget.style.background="transparent"}>
                     <td style={{padding:"10px 11px",textAlign:"center",color:"#66718c",fontSize:12}}>{e.empId||"-"}</td>
