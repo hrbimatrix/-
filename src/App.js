@@ -1942,17 +1942,29 @@ const ORG_PARENT=(()=>{
   return m;
 })();
 const orgGroupOf=dept=>{const raw=String(dept||"").trim()||"미정";return ORG_PARENT[orgNorm(raw)]||raw;};
-// 한 사람은 부서명 하나 → 묶음 하나에만 들어가므로 겹쳐 세지 않는다. tip 은 묶음 안 원래 조직별 인원(마우스를 올리면 보임)
-const groupByOrg=list=>{
+// 통계용 직급 묶음 (2026-12-02 요청): 옛 직급명과 새 직급명을 한 줄로 합쳐 센다. 화면에는 "새 이름 (옛 이름)" 으로 보인다.
+// 저장된 직급은 바꾸지 않고 통계 집계·표시에서만 쓴다. 여기 없는 직급은 원래 이름 그대로 센다.
+const POS_GROUPS=[
+  {label:"선임 (대리)",members:["선임","대리"]},
+  {label:"책임 (과장)",members:["책임","과장"]},
+  {label:"수석 (차장, 부장)",members:["수석","차장","부장"]},
+];
+const POS_LABEL=(()=>{const m={};POS_GROUPS.forEach(g=>g.members.forEach(k=>{m[orgNorm(k)]=g.label;}));return m;})();
+const posGroupOf=pos=>{const raw=String(pos||"").trim()||"미정";return POS_LABEL[orgNorm(raw)]||raw;};
+// 묶어서 세기 (조직·직급 공용). 한 사람은 값 하나 → 묶음 하나에만 들어가므로 빠지거나 겹쳐 세지 않는다.
+// tip 은 묶음 안 원래 이름별 인원 (줄 이름에 마우스를 올리면 보임)
+const groupStat=(list,field,groupOf)=>{
   const m={};
   list.forEach(e=>{
-    const raw=String(e.department||"").trim()||"미정", key=orgGroupOf(raw);
+    const raw=String(e[field]||"").trim()||"미정", key=groupOf(raw);
     if(!m[key])m[key]={name:key,n:0,parts:{}};
     m[key].n+=1; m[key].parts[raw]=(m[key].parts[raw]||0)+1;
   });
   return Object.values(m).map(g=>({name:g.name,n:g.n,
     tip:Object.entries(g.parts).sort((a,b)=>b[1]-a[1]).map(([nm,c])=>`${nm} ${c}명`).join(" · ")}));
 };
+const groupByOrg=list=>groupStat(list,"department",orgGroupOf);
+const groupByPos=list=>groupStat(list,"position",posGroupOf);
 
 // 순위 막대 (채용 대시보드 '순위표' 스타일: 번호·이름·막대·인원·% 배지)
 function RankRows({rows,bar,badgeColor,badgeBg,badgeLine,base}){
@@ -2524,12 +2536,11 @@ const filteredExt=allExtReqs.filter(r=>{
       const thisYear=String(now.getFullYear());
       const joinY=employees.filter(e=>yy(e.joinDate)===thisYear).length;
       const leaveY=offEmps.filter(e=>yy(e.leaveDate)===thisYear).length;
-      const grp=(list,key)=>{const m={};list.forEach(e=>{const k=String(e[key]||"미정").trim()||"미정";m[k]=(m[k]||0)+1;});return Object.entries(m).map(([name,n])=>({name,n}));};
       const deptJoin=groupByOrg(employees).sort((a,b)=>b.n-a.n);     // 하위 조직은 상위 조직으로 합산
       const deptLeave=groupByOrg(offEmps).sort((a,b)=>b.n-a.n);
       const posSort=(a,b)=>rankOfPos(a.name)-rankOfPos(b.name)||b.n-a.n;
-      const posJoin=grp(employees,"position").sort(posSort);
-      const posLeave=grp(offEmps,"position").sort(posSort);
+      const posJoin=groupByPos(employees).sort(posSort);    // 대리→선임, 과장→책임, 차장·부장→수석 으로 합산
+      const posLeave=groupByPos(offEmps).sort(posSort);
       const JOIN_BAR="linear-gradient(90deg,#6bb1ff,#2b8cff)", LEAVE_BAR="linear-gradient(90deg,#f7a3c4,#e84c8b)";
       const joinBadge={badgeColor:"#1f6fe0",badgeBg:"#eaf2ff",badgeLine:"#cfe1fb"};
       const leaveBadge={badgeColor:"#c2366f",badgeBg:"#fdf0f6",badgeLine:"#f7cfe0"};
@@ -2569,12 +2580,12 @@ const filteredExt=allExtReqs.filter(r=>{
           </div>
           <div className="nx-glass">
             <p className="nx-sub-t">직급별 입사</p>
-            <p className="nx-sub-d">낮은 직급부터 · 전체 기간 기준</p>
+            <p className="nx-sub-d">낮은 직급부터 · 전체 기간 기준 · 옛 직급명은 새 직급명에 합산</p>
             <RankRows rows={posJoin} bar={JOIN_BAR} base={base} {...joinBadge}/>
           </div>
           <div className="nx-glass">
             <p className="nx-sub-t">직급별 퇴사</p>
-            <p className="nx-sub-d">낮은 직급부터 · 전체 기간 기준</p>
+            <p className="nx-sub-d">낮은 직급부터 · 전체 기간 기준 · 옛 직급명은 새 직급명에 합산</p>
             <RankRows rows={posLeave} bar={LEAVE_BAR} base={base} {...leaveBadge}/>
           </div>
         </div>
