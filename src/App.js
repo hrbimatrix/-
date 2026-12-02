@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
+import SeatMap from "./SeatMap";
 
 const DEFAULT_TEMPLATE = [
   { id:"cat_1", category:"입사 2주 전", dueDays:-14, color:"#9B59B6",
@@ -58,6 +59,18 @@ const load = async (k) => {
     const data = await res.json();
     return data?.[0]?.value ?? null;
   } catch { return null; }
+};
+
+// 값이 없으면 null, 통신이 실패하면 예외를 던진다.
+// load 는 실패도 null 로 돌려줘서 '값 없음'과 구분이 안 된다 — 그 상태로 저장하면 있던 자료를 기본값으로 덮어쓸 수 있어, 자리배치처럼 통째로 저장하는 화면은 이것을 쓴다
+const loadStrict = async (k) => {
+  const res = await fetch(
+    `${SUPABASE_URL}/rest/v1/kv_store?key=eq.${encodeURIComponent(k)}&select=value`,
+    { headers: { 'apikey': SUPABASE_ANON, 'Authorization': `Bearer ${SUPABASE_ANON}` } }
+  );
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  return data?.[0]?.value ?? null;
 };
 
 const save = async (k, v) => {
@@ -283,6 +296,10 @@ const NX_NAV=[
   {k:"stats",l:"통계",icon:(<svg viewBox="0 0 48 48"><defs>{nxg("nxc1","#7cc4ff","#2b8cff")}{nxg("nxc2","#2b8cff","#1a55e0")}</defs>
     <rect x="6" y="26" width="9" height="16" rx="3" fill="url(#nxc1)"/><rect x="19" y="18" width="9" height="24" rx="3" fill="url(#nxc1)"/>
     <rect x="32" y="9" width="9" height="33" rx="3" fill="url(#nxc2)"/><path d="M37 3l7 9H30z" fill="url(#nxc2)"/></svg>)},
+  {k:"seats",l:"자리배치",icon:(<svg viewBox="0 0 48 48"><defs>{nxg("nxd1","#8ee6c4","#22b07d")}{nxg("nxd2","#7cc4ff","#2b8cff")}</defs>
+    <rect x="5" y="8" width="17" height="12" rx="3.5" fill="url(#nxd2)"/><rect x="9.5" y="22" width="8" height="6" rx="2.5" fill="url(#nxd2)" opacity=".75"/>
+    <rect x="26" y="8" width="17" height="12" rx="3.5" fill="url(#nxd1)"/><rect x="30.5" y="22" width="8" height="6" rx="2.5" fill="url(#nxd1)" opacity=".75"/>
+    <rect x="5" y="31" width="17" height="12" rx="3.5" fill="url(#nxd1)"/><rect x="26" y="31" width="17" height="12" rx="3.5" fill="url(#nxd2)"/></svg>)},
 ];
 const NXI={
   users:(<svg viewBox="0 0 24 24" fill="none" stroke="#2b8cff" strokeWidth="2.2" strokeLinecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 3-6.5 6.5-6.5s6.5 2.5 6.5 6.5M16 5a3.5 3.5 0 010 6.5M18 13.8c2.2.8 3.5 3 3.5 6.2"/></svg>),
@@ -2621,6 +2638,9 @@ const filteredExt=allExtReqs.filter(r=>{
 
     {activeTab==="onboarding"&&listPage(false)}
     {activeTab==="offboarding"&&listPage(true)}
+
+    {/* ── 자리배치도: 실제 배치도 기준 평면도 (SeatMap.js) ── */}
+    {activeTab==="seats"&&<SeatMap employees={employees} loadStrict={loadStrict} save={save} toast={toast} Head={NxHead} Card={NxCard}/>}
 
     {/* ── 통계: 요약 카드 + 꺾은선 그래프 + 순위 막대 + 연간 표 ── */}
     {activeTab==="stats"&&(()=>{
