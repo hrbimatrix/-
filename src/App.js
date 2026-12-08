@@ -282,6 +282,8 @@ const NX_CSS=`
 .nx-bulk button:hover{filter:brightness(.94)}
 .nx-bulk .done{background:var(--blue);color:#fff}
 .nx-bulk .undone{background:#fff;color:#2a2d33}
+.nx-bulk .ren{background:#4a4e56;color:#fff}
+.nx-bulk .del{background:#e5484d;color:#fff}
 .nx-bulk .clear{background:transparent;color:#c5cad3}
 .nx-donebox{background:linear-gradient(135deg,#2b8cff,#62b4ff);border-radius:30px;padding:24px;margin-top:4px;color:#fff;text-align:center;box-shadow:0 14px 30px rgba(43,140,255,.28)}
 `;
@@ -434,6 +436,27 @@ function NxDateRange({label,from,to,onChange}){
   </span>);
 }
 
+// ── 직급에 따라 기본 명단에 덧붙는 항목 (2026-12-08) ──
+// 기본 명단(checklist_template)을 따르는 사람에게만 덧붙인다. 개인 명단(emp_tpl_)이 있는 사람은 그 명단이 그대로 쓰인다
+// (그래서 한 사람에게서만 이 항목을 빼면 다시 생기지 않는다. 항목 id 는 고정 — 바꾸면 체크 기록이 끊긴다).
+const TPL_EXTRAS=[
+  {from:"2026-12-07",positions:["사원"],catId:"id_1781082874308_q2eor",catName:"입사 후(관리자용)",
+   item:{id:"id_pos_sawon_sme_tax",label:"중소기업 소득세 감면 신청"}},
+];
+function tplFor(emp,base){
+  if(!emp||!Array.isArray(base))return base;
+  const pos=(emp.position||"").trim(), join=emp.joinDate||"";
+  let out=base;
+  TPL_EXTRAS.forEach(x=>{
+    if(!x.positions.includes(pos)||join<x.from)return;
+    if(out.some(c=>c.items.some(i=>i.id===x.item.id)))return;
+    const cat=out.find(c=>c.id===x.catId)||out.find(c=>c.category===x.catName);
+    if(!cat)return;
+    out=out.map(c=>c===cat?{...c,items:[...c.items,{...x.item}]}:c);
+  });
+  return out;
+}
+
 // ── 체크리스트 일괄 처리 (2026-12-02) ──
 // 줄 바깥 왼쪽의 검은 '네모' = 일괄 처리할 항목 고르기, 줄 안의 파란 '동그라미' = 완료 표시. 둘이 헷갈리지 않게 모양·자리·색을 다르게 했다.
 // 고른 목록은 화면에만 있는 값이라 저장하지 않는다 (지워진 항목은 자동으로 빠진다).
@@ -460,14 +483,47 @@ function NxPickHead({picks,total}){
   </div>);
 }
 // 하나 이상 고르면 화면 아래쪽에 뜨는 일괄 처리 막대 (고른 항목이 없으면 아예 안 보인다)
-function NxBulkBar({count,onSet,onClear}){
+function NxBulkBar({count,onSet,onRename,onDelete,onClear}){
   if(!count)return null;
   return(<div className="nx-bulk" role="toolbar" aria-label="일괄 처리">
     <span className="cnt"><b>{count}</b>개 선택</span>
     <button type="button" className="done" onClick={()=>onSet(true)}>완료로 변경</button>
     <button type="button" className="undone" onClick={()=>onSet(false)}>미완료로 변경</button>
+    {onRename&&<button type="button" className="ren" onClick={onRename}>이름 변경</button>}
+    {onDelete&&<button type="button" className="del" onClick={onDelete}>삭제</button>}
     <button type="button" className="clear" onClick={onClear}>선택 해제</button>
   </div>);
+}
+// 고른 항목의 이름을 한 창에서 한꺼번에 고친다 (2026-12-08). 바뀐 것만 {항목id:새 이름} 으로 돌려준다
+function NxBulkRename({items,who,onSave,onClose}){
+  const [vals,setVals]=useState(()=>Object.fromEntries(items.map(i=>[i.id,i.label])));
+  const changed=items.filter(i=>(vals[i.id]||"").trim()!==i.label);
+  function apply(){
+    if(items.some(i=>!(vals[i.id]||"").trim())){toast("비어 있는 항목명이 있습니다.","warning");return;}
+    if(!changed.length){toast("바뀐 이름이 없습니다.","info");return;}
+    onSave(Object.fromEntries(changed.map(i=>[i.id,vals[i.id].trim()])));
+  }
+  return(<Modal title={`항목 이름 변경 — ${items.length}개`} onClose={onClose} width={560}>
+    {who&&<div style={{background:"#f0f8ff",border:"1px solid #2b8cff20",borderRadius:8,padding:"9px 13px",fontSize:12,color:"#2b8cff",marginBottom:14}}>
+      ℹ️ 이 변경은 <strong>{who}</strong> 님 명단에만 적용됩니다. 이름만 바뀌고 체크·메모·첨부·기한은 그대로입니다.
+    </div>}
+    <div style={{maxHeight:"50vh",overflowY:"auto",paddingRight:4,marginBottom:14}}>
+      {items.map((i,n)=>{
+        const 바뀜=(vals[i.id]||"").trim()!==i.label;
+        return(<div key={i.id} style={{display:"flex",alignItems:"center",gap:8,marginBottom:8}}>
+          <span style={{fontSize:12,fontWeight:700,color:"#9aa3b5",minWidth:22,textAlign:"right"}}>{n+1}</span>
+          <FI value={vals[i.id]} autoFocus={n===0} onChange={e=>setVals(p=>({...p,[i.id]:e.target.value}))}
+            onKeyDown={e=>e.key==="Enter"&&apply()} placeholder={i.label}
+            style={{flex:1,padding:"9px 14px",...(바뀜?{background:"#f2f8ff"}:{})}}/>
+          {i.catName&&<Badge text={i.catName} color={i.catColor||"#8a94ab"}/>}
+        </div>);
+      })}
+    </div>
+    <div style={{display:"flex",gap:10}}>
+      <PBtn onClick={apply} style={{flex:1}}>{changed.length?`${changed.length}개 이름 저장`:"저장"}</PBtn>
+      <OBtn onClick={onClose} style={{flex:1}}>취소</OBtn>
+    </div>
+  </Modal>);
 }
 // 고른 항목만 완료/미완료로 바꾼 새 체크 기록을 만든다. 이미 그 상태인 항목과 고르지 않은 항목은 건드리지 않는다
 function bulkChecks(checks,ids,val){
@@ -746,12 +802,12 @@ function UserChecklist({employee,onBack}){
       load(`emp_tpl_${employee.id}`,true),
     ]).then(([c,t,ov,n,er,sv,pt])=>{
       // 개인 명단이 있으면 그것을 먼저 쓴다 (인사팀이 이 사람 항목을 지웠을 수 있다)
-      setChecks(c||{}); setTpl(pt||t||DEFAULT_TEMPLATE); setItemOverrides(ov||{}); setNotes(n||{}); setExtReqs(er||[]);
+      setChecks(c||{}); setTpl(pt||tplFor(employee,t||DEFAULT_TEMPLATE)); setItemOverrides(ov||{}); setNotes(n||{}); setExtReqs(er||[]);
       if(sv&&!sv.reloginApproved)setSurveyDone(true);
       if(sv)setPrevSurvey(sv);
       setLoading(false);
     });
-  }, [employee.id]);
+  }, [employee.id,employee.position,employee.joinDate]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   async function toggle(id){
     const next={...checks,[id]:!checks[id]};
@@ -1172,6 +1228,8 @@ function AdminDetail({employee:initEmp,checks:initChecks,tpl:initTpl,onBack}){
   const [noteModal,setNoteModal]=useState(null);
   const [noteText,setNoteText]=useState("");
   const [deleteConfirm,setDeleteConfirm]=useState(null);
+  const [bulkDelConfirm,setBulkDelConfirm]=useState(false);   // 고른 항목 한꺼번에 빼기 확인창
+  const [bulkRenameOpen,setBulkRenameOpen]=useState(false);   // 고른 항목 이름 한꺼번에 고치기 창
   // ext panel: null | "all" | "pending" | "approved"
   const [extPanel,setExtPanel]=useState(null);
 const [rejectModal,setRejectModal]=useState(null);
@@ -1209,6 +1267,28 @@ const [rejectReason,setRejectReason]=useState("");
     picks.clear();
     if(n){setChecks(next); await save(`checks_${emp.id}`,next,true);}
     toast(msg,n?"success":"info");
+  }
+  // 고른 항목을 한 번에 빼기 — 하나씩 지울 때와 똑같이 '뺀 항목' 보관함에 담는다 (2026-12-08)
+  const pickedItems=tpl.flatMap(c=>c.items.filter(i=>picks.picked[i.id]).map(i=>({id:i.id,label:i.label,catName:c.category,catColor:c.color})));
+  async function bulkDelete(){
+    setBulkDelConfirm(false);
+    const 고른것=new Set(picks.ids); if(!고른것.size)return;
+    const 칸들=[];
+    tpl.forEach(c=>c.items.forEach((it,i)=>{ if(고른것.has(it.id)) 칸들.push(보관칸(c,it,i)); }));
+    await pushTrash(칸들);
+    if(selectedItem&&고른것.has(selectedItem.itemId))setSelectedItem(null);
+    picks.clear();
+    await updTpl(tpl.map(c=>({...c,items:c.items.filter(i=>!고른것.has(i.id))})));
+    toast(`${칸들.length}개 항목을 뺐습니다. 아래 ‘뺀 항목’ 에서 되살릴 수 있습니다.`,"info");
+  }
+  // 고른 항목 이름을 한 번에 고치기
+  async function bulkRename(names){
+    setBulkRenameOpen(false);
+    const n=Object.keys(names).length; if(!n)return;
+    if(selectedItem&&names[selectedItem.itemId]!==undefined)setSelectedItem(p=>p&&{...p,label:names[p.itemId]});
+    picks.clear();
+    await updTpl(tpl.map(c=>({...c,items:c.items.map(i=>names[i.id]!==undefined?{...i,label:names[i.id]}:i)})));
+    toast(`${n}개 항목의 이름을 바꿨습니다.`,"success");
   }
 
   async function applyJoinDate(){
@@ -1271,7 +1351,7 @@ const [rejectReason,setRejectReason]=useState("");
   }
   async function pushTrash(칸들){
     if(!칸들.length)return;
-    const next=[...칸들,...trash].slice(0,50);
+    const next=[...칸들,...trash].slice(0,300);   // 한꺼번에 빼기가 생겨 50 → 300 (전체를 빼도 되살릴 수 있게, 2026-12-08)
     setTrash(next); await save(`emp_tpl_trash_${emp.id}`,next,true);
   }
   async function executeDelete(){
@@ -1609,11 +1689,17 @@ const filteredExtReqs=extReqs.slice().reverse().filter(r=>{
             ))}
           </div>
         )}
-        <NxBulkBar count={picks.ids.length} onSet={bulkSet} onClear={picks.clear}/>
+        <NxBulkBar count={picks.ids.length} onSet={bulkSet} onClear={picks.clear}
+          onRename={()=>setBulkRenameOpen(true)} onDelete={()=>setBulkDelConfirm(true)}/>
       </div>
     </div>
 
     {/* ── MODALS ── */}
+    {bulkDelConfirm&&<ConfirmDialog onYes={bulkDelete} onNo={()=>setBulkDelConfirm(false)} yesLabel={`${pickedItems.length}개 삭제`} noLabel="취소"
+      message={<><strong>{emp.name}</strong> 님의 명단에서<br/>
+        고른 <strong>{pickedItems.length}개 항목</strong>{picks.all?" (전체)":""}을 지웁니다.<br/>
+        <span style={{fontSize:13,fontWeight:500,color:"#66718c"}}>다른 분들 명단에는 그대로 남고, 아래 ‘뺀 항목’ 에서 되살릴 수 있습니다.</span></>}/>}
+    {bulkRenameOpen&&<NxBulkRename items={pickedItems} who={emp.name} onSave={bulkRename} onClose={()=>setBulkRenameOpen(false)}/>}
     {deleteConfirm&&<ConfirmDialog onYes={executeDelete} onNo={()=>setDeleteConfirm(null)} yesLabel="삭제" noLabel="취소"
       message={<><strong>{emp.name}</strong> 님의 명단에서<br/>
         <strong>“{deleteConfirm.label}”</strong> {deleteConfirm.type==="item"?"항목을":"카테고리와 그 안의 항목을 모두"} 지웁니다.<br/>
@@ -1741,6 +1827,8 @@ function OffboardingDetail({employee, checks:initChecks, tpl:initTpl, onBack, is
   const [surveyDone,setSurveyDone]=useState(false);
   const [survey,setSurvey]=useState(null);
   const picks=usePicks(tpl.flatMap(c=>c.items.map(i=>i.id)));   // 일괄 처리 대상 (네모 체크, 관리자 화면 전용)
+  const [bulkDelConfirm,setBulkDelConfirm]=useState(false);
+  const [bulkRenameOpen,setBulkRenameOpen]=useState(false);
 
   useEffect(()=>{
     Promise.all([
@@ -1806,6 +1894,25 @@ function OffboardingDetail({employee, checks:initChecks, tpl:initTpl, onBack, is
     const nextOv={...itemOverrides}; delete nextOv[itemId]; updOv(nextOv);
     const nextN={...notes}; delete nextN[itemId]; updNotes(nextN);
     setDeleteConfirm(null); toast("항목이 삭제되었습니다.","info");
+  }
+  // 고른 항목을 한 번에 삭제 — 하나씩 지울 때와 같이 개별 기한·메모도 함께 지운다 (퇴사자 쪽은 보관함이 없다, 2026-12-08)
+  async function bulkDelete(){
+    setBulkDelConfirm(false);
+    const 고른것=new Set(picks.ids); if(!고른것.size)return;
+    const nextOv={...itemOverrides}, nextN={...notes};
+    고른것.forEach(id=>{delete nextOv[id]; delete nextN[id];});
+    picks.clear();
+    await updTpl(tpl.map(c=>({...c,items:c.items.filter(i=>!고른것.has(i.id))})));
+    await updOv(nextOv); await updNotes(nextN);
+    toast(`${고른것.size}개 항목이 삭제되었습니다.`,"info");
+  }
+  // 고른 항목 이름을 한 번에 고치기
+  async function bulkRename(names){
+    setBulkRenameOpen(false);
+    const n=Object.keys(names).length; if(!n)return;
+    picks.clear();
+    await updTpl(tpl.map(c=>({...c,items:c.items.map(i=>names[i.id]!==undefined?{...i,label:names[i.id]}:i)})));
+    toast(`${n}개 항목의 이름을 바꿨습니다.`,"success");
   }
 
 
@@ -1971,9 +2078,16 @@ function OffboardingDetail({employee, checks:initChecks, tpl:initTpl, onBack, is
             </div>}
           </div>)}
         </div>
-        {isAdmin&&<NxBulkBar count={picks.ids.length} onSet={bulkSet} onClear={picks.clear}/>}
+        {isAdmin&&<NxBulkBar count={picks.ids.length} onSet={bulkSet} onClear={picks.clear}
+          onRename={()=>setBulkRenameOpen(true)} onDelete={()=>setBulkDelConfirm(true)}/>}
       </div>
     </div>
+
+    {bulkDelConfirm&&<ConfirmDialog onYes={bulkDelete} onNo={()=>setBulkDelConfirm(false)} yesLabel={`${picks.ids.length}개 삭제`} noLabel="취소"
+      message={<><strong>{employee.name}</strong> 님의 명단에서<br/>
+        고른 <strong>{picks.ids.length}개 항목</strong>{picks.all?" (전체)":""}을 삭제합니다.<br/>
+        <span style={{fontSize:13,fontWeight:500,color:"#e5484d"}}>퇴사자 명단은 보관함이 없어 되살릴 수 없습니다. 항목의 메모·개별 기한도 함께 지워집니다.</span></>}/>}
+    {bulkRenameOpen&&<NxBulkRename items={allItems.filter(i=>picks.picked[i.id])} who={employee.name} onSave={bulkRename} onClose={()=>setBulkRenameOpen(false)}/>}
 
     {/* MODALS */}
     {showSurvey&&<SurveyModal type="off" initialData={survey} onClose={()=>setShowSurvey(false)} onSubmit={async(data)=>{
@@ -2170,7 +2284,7 @@ function AdminDashboard({onBack}){
   // 개인별 템플릿(항목 추가/삭제 반영) — 완료율을 상세 화면과 같은 기준으로 계산하기 위함
   const [tplMap,setTplMap]=useState({});
   const [offTplMap,setOffTplMap]=useState({});
-  const tplOf=e=>tplMap[e.id]||tpl;
+  const tplOf=e=>tplMap[e.id]||tplFor(e,tpl);
   const offTplOf=e=>offTplMap[e.id]||offTpl;
   const [selected,setSelected]=useState(null);
   const [showAdd,setShowAdd]=useState(false);
@@ -2341,7 +2455,7 @@ function AdminDashboard({onBack}){
   // 상세 화면에서 사이드바를 누르면 목록으로 돌아가며 그 탭을 연다
   const navFromDetail=k=>{setSelected(null);setSelectedOff(null);setActiveTab(k);reload();};
   if(selectedOff)return <Shell active="offboarding" onNav={navFromDetail}><OffboardingDetail employee={selectedOff} checks={offChecksMap[selectedOff.id]||{}} tpl={offTpl} onBack={()=>{setSelectedOff(null);reload();}} isAdmin={true}/></Shell>;
-  if(selected)return <Shell active="onboarding" onNav={navFromDetail}><AdminDetail employee={selected} checks={checksMap[selected.id]||{}} tpl={tpl} onBack={()=>{setSelected(null);reload();}}/></Shell>;
+  if(selected)return <Shell active="onboarding" onNav={navFromDetail}><AdminDetail employee={selected} checks={checksMap[selected.id]||{}} tpl={tplFor(selected,tpl)} onBack={()=>{setSelected(null);reload();}}/></Shell>;
 
 
   // 열 정렬: 클릭=오름차순, 더블클릭=내림차순
