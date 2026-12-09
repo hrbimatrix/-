@@ -246,6 +246,8 @@ const NX_CSS=`
   background:rgba(255,255,255,.86);border:2px solid #fff;box-shadow:0 10px 24px rgba(40,60,100,.12);backdrop-filter:blur(12px)}
 .nx-cathead{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin:20px 6px 12px}
 .nx-cathead.first{margin-top:4px}
+.nx-fold{background:#eef0f3;color:#66718c;border:none;border-radius:99px;padding:5px 9px;font-size:10px;font-weight:700;line-height:1.2;cursor:pointer;font-family:inherit;transition:background .15s,color .15s}
+.nx-fold:hover{background:#eaf2ff;color:#1f6fe0}
 .nx-item{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-height:60px;padding:9px 18px 9px 22px;margin-bottom:12px;border-radius:32px;font-size:15px;color:var(--ink2);cursor:pointer;
   background:linear-gradient(180deg,#fff,#f3f5f8);border:2px solid #fff;box-shadow:0 7px 16px rgba(40,60,100,.09), inset 0 -8px 14px rgba(205,212,224,.22);transition:box-shadow .15s}
 .nx-item.sel{box-shadow:0 0 0 3px rgba(43,140,255,.55), 0 7px 16px rgba(40,60,100,.09)}
@@ -468,6 +470,27 @@ function usePicks(allIds){
   const toggleAll=()=>setPicked(all?{}:Object.fromEntries(allIds.map(id=>[id,true])));
   const clear=()=>setPicked({});
   return {picked,ids,all,some:ids.length>0&&!all,toggle,toggleAll,clear};
+}
+// ── 카테고리 자동 접힘 (2026-12-09) ──
+// 카테고리 안 항목이 전부 완료되면 제목 줄만 남기고 접는다. 미완료가 생기면(완료 취소·새 항목 추가·되살리기) 저절로 펼친다.
+// 제목 옆 화살표(접힘 ▼ / 펼침 ▲)로 손으로도 접고 펼 수 있다. 완료 여부가 '바뀌는 순간'에만 자동으로 움직이므로,
+// 손으로 펼쳐 둔 완료 카테고리가 다른 조작 때문에 다시 접히지는 않는다. 접힘 상태는 화면에만 있는 값이라 저장하지 않는다.
+function useCatFold(tpl,checks){
+  const doneNow=Object.fromEntries(tpl.map(c=>[c.id,c.items.length>0&&c.items.every(i=>checks[i.id])]));
+  const [st,setSt]=useState(()=>({done:doneNow,fold:doneNow}));
+  const fold={}; let changed=false;
+  tpl.forEach(c=>{
+    if(st.done[c.id]!==doneNow[c.id]){fold[c.id]=doneNow[c.id];changed=true;}
+    else fold[c.id]=!!st.fold[c.id];
+  });
+  if(changed)setSt({done:doneNow,fold});
+  const toggle=id=>setSt(s=>({...s,fold:{...s.fold,[id]:!s.fold[id]}}));
+  return {folded:id=>!!fold[id],toggle};
+}
+function NxFold({folded,onClick}){
+  const t=folded?"하위 항목 펼치기":"하위 항목 접기";
+  return(<button type="button" className="nx-fold" aria-expanded={folded?"false":"true"} title={t} aria-label={t}
+    onClick={e=>{e.stopPropagation();onClick();}}>{folded?"▼":"▲"}</button>);
 }
 function NxPick({on,some,onClick,title}){
   return(<button type="button" className={"nx-pick"+(on?" on":some?" some":"")} role="checkbox" aria-checked={on?"true":some?"mixed":"false"}
@@ -1206,6 +1229,7 @@ function AdminDetail({employee:initEmp,checks:initChecks,tpl:initTpl,onBack}){
 
   const [selectedItem,setSelectedItem]=useState(null);
   const picks=usePicks(tpl.flatMap(c=>c.items.map(i=>i.id)));   // 일괄 처리 대상 (네모 체크)
+  const catFold=useCatFold(tpl,checks);                           // 전부 완료된 카테고리는 접어 둔다
 
   // modals / inline-edits
   const [editJoinDate,setEditJoinDate]=useState(false);
@@ -1578,6 +1602,7 @@ const filteredExtReqs=extReqs.slice().reverse().filter(r=>{
           {tpl.map((cat,ci)=>{
             const catDone=cat.items.filter(i=>checks[i.id]).length;
             const overCount=cat.items.filter(i=>!checks[i.id]&&isOverdue(emp.joinDate,getEffDue(i.id,cat.dueDays,itemOverrides),false)).length;
+            const folded=catFold.folded(cat.id);
             return(<div key={cat.id}>
               <div className={"nx-cathead"+(ci===0?" first":"")}>
                 <div style={{display:"flex",alignItems:"center",gap:9,flex:1,minWidth:200,flexWrap:"wrap"}}>
@@ -1592,6 +1617,7 @@ const filteredExtReqs=extReqs.slice().reverse().filter(r=>{
                   ):(
                     <div style={{display:"flex",alignItems:"center",gap:6}}>
                       <span style={{fontWeight:800,fontSize:15,color:"#2a2d33"}}>{cat.category}</span>
+                      <NxFold folded={folded} onClick={()=>catFold.toggle(cat.id)}/>
                       <SBtn onClick={()=>{setEditCatId(cat.id);setEditCatVal(cat.category);}} bg="#eef0f3" color="#66718c" style={{fontSize:10}}>✏️</SBtn>
                     </div>
                   )}
@@ -1618,8 +1644,8 @@ const filteredExtReqs=extReqs.slice().reverse().filter(r=>{
                 </div>
               </div>
 
-              {cat.items.length===0&&<div style={{padding:"14px",textAlign:"center",color:"#b9bfc9",fontSize:13}}>항목이 없습니다.</div>}
-              {cat.items.map(item=>{
+              {!folded&&cat.items.length===0&&<div style={{padding:"14px",textAlign:"center",color:"#b9bfc9",fontSize:13}}>항목이 없습니다.</div>}
+              {!folded&&cat.items.map(item=>{
                 const done=!!checks[item.id];
                 const effDue=getEffDue(item.id,cat.dueDays,itemOverrides);
                 const over=isOverdue(emp.joinDate,effDue,done);
