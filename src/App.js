@@ -248,6 +248,8 @@ const NX_CSS=`
 .nx-cathead.first{margin-top:4px}
 .nx-fold{background:#eef0f3;color:#66718c;border:none;border-radius:99px;padding:5px 9px;font-size:10px;font-weight:700;line-height:1.2;cursor:pointer;font-family:inherit;transition:background .15s,color .15s}
 .nx-fold:hover{background:#eaf2ff;color:#1f6fe0}
+.nx-catcount{font-size:13px;color:#6b7a99;font-weight:700;white-space:nowrap}
+.nx-catcount.all{color:#16966a}
 .nx-item{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-height:60px;padding:9px 18px 9px 22px;margin-bottom:12px;border-radius:32px;font-size:15px;color:var(--ink2);cursor:pointer;
   background:linear-gradient(180deg,#fff,#f3f5f8);border:2px solid #fff;box-shadow:0 7px 16px rgba(40,60,100,.09), inset 0 -8px 14px rgba(205,212,224,.22);transition:box-shadow .15s}
 .nx-item.sel{box-shadow:0 0 0 3px rgba(43,140,255,.55), 0 7px 16px rgba(40,60,100,.09)}
@@ -491,6 +493,11 @@ function NxFold({folded,onClick}){
   const t=folded?"하위 항목 펼치기":"하위 항목 접기";
   return(<button type="button" className="nx-fold" aria-expanded={folded?"false":"true"} title={t} aria-label={t}
     onClick={e=>{e.stopPropagation();onClick();}}>{folded?"▼":"▲"}</button>);
+}
+// 카테고리 완료 건수 — 전부 끝나면 초록 글씨로 '6/6 완료' (자리·크기는 전과 같다)
+function NxCatCount({done,total}){
+  const all=total>0&&done===total;
+  return <span className={"nx-catcount"+(all?" all":"")}>{done}/{total}{all?" 완료":""}</span>;
 }
 function NxPick({on,some,onClick,title}){
   return(<button type="button" className={"nx-pick"+(on?" on":some?" some":"")} role="checkbox" aria-checked={on?"true":some?"mixed":"false"}
@@ -1638,7 +1645,7 @@ const filteredExtReqs=extReqs.slice().reverse().filter(r=>{
                 </div>
                 <div style={{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}}>
                   {overCount>0&&<Badge text={`기한초과 ${overCount}개`} color="#e5484d"/>}
-                  <span style={{fontSize:13,color:"#6b7a99",fontWeight:700}}>{catDone}/{cat.items.length}</span>
+                  <NxCatCount done={catDone} total={cat.items.length}/>
                   <SBtn onClick={()=>setAddItemCatId(cat.id)} bg="#eaf2ff" color="#1f6fe0">＋ 항목추가</SBtn>
                   <SBtn onClick={()=>confirmDeleteCat(cat.id,cat.category)} bg="#eef0f3" color="#7b8494">카테고리삭제</SBtn>
                 </div>
@@ -1855,6 +1862,7 @@ function OffboardingDetail({employee, checks:initChecks, tpl:initTpl, onBack, is
   const picks=usePicks(tpl.flatMap(c=>c.items.map(i=>i.id)));   // 일괄 처리 대상 (네모 체크, 관리자 화면 전용)
   const [bulkDelConfirm,setBulkDelConfirm]=useState(false);
   const [bulkRenameOpen,setBulkRenameOpen]=useState(false);
+  const catFold=useCatFold(tpl,checks);                           // 전부 완료된 카테고리는 접어 둔다
 
   useEffect(()=>{
     Promise.all([
@@ -1953,6 +1961,7 @@ function OffboardingDetail({employee, checks:initChecks, tpl:initTpl, onBack, is
   }
 
   const allItems=tpl.flatMap(cat=>cat.items.map(item=>({...item,catDueDays:cat.dueDays,catColor:cat.color,catId:cat.id})));
+  const firstCatId=tpl.find(c=>c.items.length>0)?.id;
   const elapsed=daysBetween(employee.leaveDate);
   const {done,total,pct}=calcProgress(checks,tpl);
   const cntAll=extReqs.length, cntPending=extReqs.filter(r=>r.status==="pending").length;
@@ -2026,7 +2035,26 @@ function OffboardingDetail({employee, checks:initChecks, tpl:initTpl, onBack, is
           </div>
           {isAdmin&&allItems.length>0&&<NxPickHead picks={picks} total={allItems.length}/>}
           {allItems.length===0&&<div className="nx-empty">항목이 없습니다.</div>}
-          {allItems.map(item=>{
+          {tpl.map(cat=>{
+            // 카테고리 제목 줄 + 자동 접힘 (2026-12-09, 입사자 화면과 같은 방식). 항목이 없는 카테고리는 전처럼 보이지 않는다
+            const catItems=allItems.filter(i=>i.catId===cat.id);
+            if(!catItems.length)return null;
+            const folded=catFold.folded(cat.id);
+            const catDone=catItems.filter(i=>checks[i.id]).length;
+            const overCount=catItems.filter(i=>isOverdue(employee.leaveDate,itemOverrides[i.id]??cat.dueDays,!!checks[i.id])).length;
+            return(<div key={cat.id}>
+              <div className={"nx-cathead"+(cat.id===firstCatId?" first":"")}>
+                <div style={{display:"flex",alignItems:"center",gap:6,flex:1,minWidth:200}}>
+                  <div style={{width:4,height:20,background:cat.color,borderRadius:2,flexShrink:0,marginRight:3}}/>
+                  <span style={{fontWeight:800,fontSize:15,color:"#2a2d33"}}>{cat.category}</span>
+                  <NxFold folded={folded} onClick={()=>catFold.toggle(cat.id)}/>
+                </div>
+                <div style={{display:"flex",alignItems:"center",gap:6}}>
+                  {overCount>0&&<Badge text={`기한초과 ${overCount}개`} color="#e5484d"/>}
+                  <NxCatCount done={catDone} total={catItems.length}/>
+                </div>
+              </div>
+          {!folded&&catItems.map(item=>{
             const isDone=!!checks[item.id];
             const effDue=itemOverrides[item.id]??item.catDueDays;
             const over=isOverdue(employee.leaveDate,effDue,isDone);
@@ -2092,6 +2120,8 @@ function OffboardingDetail({employee, checks:initChecks, tpl:initTpl, onBack, is
                 </div>
               )}
               </div>
+            </div>);
+          })}
             </div>);
           })}
           {pct===100&&(<div className="nx-donebox">
