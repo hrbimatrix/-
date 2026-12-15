@@ -2638,10 +2638,13 @@ const filteredExt=allExtReqs.filter(r=>{
     const runN=src.filter(e=>{const p=pctOf(e);return p>0&&p<100;}).length;
     const noN=src.filter(e=>pctOf(e)===0).length;
     // 완료된 사람은 목록에서 빼고 위 '완료' 카드에서 본다 (자료는 그대로 보존)
+    // 단 상태를 '완료'로 고르면 완료된 사람만 목록에 보여 준다 (2026-12-15 요청: 수습기간 선물 완료자 확인)
+    const doneView=fs==="완료";
     const active=src.filter(e=>pctOf(e)<100);
-    const rows=active.filter(e=>{
+    const base=doneView?src.filter(e=>pctOf(e)===100):active;
+    const rows=base.filter(e=>{
       const p=pctOf(e);
-      const okS=fs==="전체"||(fs==="진행중"&&p>0)||(fs==="미시작"&&p===0);
+      const okS=fs==="전체"||doneView||(fs==="진행중"&&p>0)||(fs==="미시작"&&p===0);
       const okQ=!q||String(e.name||"").toLowerCase().includes(q)||String(e.empId||"").toLowerCase().includes(q);
       const jd=String(e.joinDate||"").slice(0,10);
       const okD=(!jf&&!jt)||(!!jd&&(!jf||jd>=jf)&&(!jt||jd<=jt));   // 기간을 골랐는데 입사일이 비어 있으면 뺀다
@@ -2652,7 +2655,7 @@ const filteredExt=allExtReqs.filter(r=>{
     const who=isOff?"퇴사자":"입사자", doneLabel=isOff?"처리 완료":"완료";
     return(<div className="nx-page" key={isOff?"off":"on"}>
       <NxHead chip={isOff?"Offboarding":"Onboarding"} title={`${who} 현황`} capT={isOff?"Leaver Checklist":"New Hire Checklist"}
-        cap={<>{isOff?"퇴사":"입사"} 절차가 진행 중인 인원을 관리합니다.<br/>{isOff?"처리가 끝난":"완료된"} 인원은 '{doneLabel}' 카드에서 확인합니다.</>}>
+        cap={<>{isOff?"퇴사":"입사"} 절차가 진행 중인 인원을 관리합니다.<br/>{isOff?"처리가 끝난":"완료된"} 인원은 '{doneLabel}' 카드나 상태 '{doneLabel}'에서 확인합니다.</>}>
         <div className="nx-cards">
           <NxCard icon={NXI.users} bg="#eaf2ff" n={src.length} l={`전체 ${who}`}/>
           <NxCard icon={NXI.check} bg="#dff6ec" n={doneN} l={doneLabel} hint="클릭 → 명단 보기" onClick={()=>setStatusModal({tab:isOff?"off":"on",status:"완료"})}/>
@@ -2662,7 +2665,9 @@ const filteredExt=allExtReqs.filter(r=>{
       </NxHead>
       <div className="nx-glass">
         <div className="nx-ttl">
-          <div className="nx-k"><b>{who} 목록</b>{loading?"불러오는 중":filtering?`${active.length}명 중 ${rows.length}명 표시`:`${active.length}명 진행 중`}</div>
+          <div className="nx-k"><b>{who} 목록</b>{loading?"불러오는 중"
+            :doneView?(rows.length===base.length?`${base.length}명 ${doneLabel}`:`${doneLabel} ${base.length}명 중 ${rows.length}명 표시`)
+            :filtering?`${active.length}명 중 ${rows.length}명 표시`:`${active.length}명 진행 중`}</div>
           <div className="nx-tools">
             <label className="nx-search">
               {NXI.search}
@@ -2673,7 +2678,7 @@ const filteredExt=allExtReqs.filter(r=>{
               <option value="전체">부서 전체</option>{deptList.map(d=><option key={d} value={d}>{d}</option>)}
             </select></span>
             <span className="nx-selw"><select className="nx-sel" value={fs} onChange={e=>setFs(e.target.value)}>
-              <option value="전체">상태 전체</option><option value="진행중">진행중</option><option value="미시작">미시작</option>
+              <option value="전체">상태 전체</option><option value="진행중">진행중</option><option value="미시작">미시작</option><option value="완료">{doneLabel}</option>
             </select></span>
             {!isOff&&<NxDateRange label="입사일자" from={joinFrom} to={joinTo} onChange={(f,t)=>{setJoinFrom(f);setJoinTo(t);}}/>}
             <button className="nx-plus" onClick={()=>isOff?setShowAddOff(true):setShowAdd(true)}><i>+</i>{who} 등록</button>
@@ -2693,7 +2698,7 @@ const filteredExt=allExtReqs.filter(r=>{
             {rows.map(emp=>{
               const pct=pctOf(emp);
               const elapsed=daysBetween(isOff?emp.leaveDate:emp.joinDate);
-              const sc=pct===0?"#ef5350":"#f5a623";
+              const sc=pct===100?"#22b07d":pct===0?"#ef5350":"#f5a623";
               const extPendingN=isOff?0:allExtReqs.filter(r=>r.empId===emp.id&&r.status==="pending").length;
               return(<div key={emp.id} className={"nx-row nx-grid "+rowCls(emp)} data-emp-id={emp.id} title="더블클릭 → 상세보기"
                 onClick={()=>isOff?handleOffRowClick(emp):handleRowClick(emp)}>
@@ -2705,14 +2710,14 @@ const filteredExt=allExtReqs.filter(r=>{
                 <div>{isOff?emp.leaveDate:emp.joinDate}</div>
                 <div>{elapsed}일</div>
                 <div className="nx-prog"><div className="tr"><i style={{width:`${pct}%`,background:sc}}/></div><b style={{color:sc}}>{pct}%</b></div>
-                <div><span className={"nx-badge "+(pct===0?"no":"run")}>{pct===0?"미시작":"진행중"}</span></div>
+                <div><span className={"nx-badge "+(pct===100?"ok":pct===0?"no":"run")}>{pct===100?doneLabel:pct===0?"미시작":"진행중"}</span></div>
                 <div className="nx-acts">
                   <button className="nx-btn e" onClick={e=>{e.stopPropagation();if(isOff)openOffEdit(emp);else{selectEditTarget(emp);setJoinModal(true);}}}>수정</button>
                   <button className="nx-btn d" onClick={e=>{e.stopPropagation();if(isOff)deleteOffboardingEmployee(emp.id);else deleteEmployee(emp.id);}}>삭제</button>
                 </div>
               </div>);
             })}
-            {rows.length===0&&<div className="nx-empty">{filtering?"조건에 맞는 인원이 없습니다.":`진행 중인 ${who}가 없습니다. 완료된 인원은 위 '${doneLabel}' 카드를 눌러 확인하세요.`}</div>}
+            {rows.length===0&&<div className="nx-empty">{doneView&&base.length===0?`아직 ${doneLabel}된 ${who}가 없습니다.`:filtering?"조건에 맞는 인원이 없습니다.":`진행 중인 ${who}가 없습니다. 완료된 인원은 위 '${doneLabel}' 카드를 눌러 확인하세요.`}</div>}
           </div>
         )}
       </div>
@@ -2961,12 +2966,16 @@ const filteredExt=allExtReqs.filter(r=>{
     {statusModal&&(()=>{
       const isOff=statusModal.tab==="off", isDone=statusModal.status==="완료";
       const pctOf=isOff?pctOff:pctOn;
+      // 완료 명단은 입사일(퇴사자는 퇴사일) 빠른 순 (2026-12-15 요청), 날짜가 비었거나 '미정'이면 맨 뒤. 진행 중 명단은 이름순 그대로
+      const dk=isOff?"leaveDate":"joinDate";
+      const tOf=e=>{const t=new Date(e[dk]).getTime();return Number.isFinite(t)?t:Infinity;};
+      const byName=(a,b)=>(a.name||"").localeCompare(b.name||"","ko");
       const rows=(isOff?offEmps:employees).filter(e=>{const p=pctOf(e);return isDone?p===100:(p>0&&p<100);})
-        .sort((a,b)=>(a.name||"").localeCompare(b.name||"","ko"));
+        .sort(isDone?((a,b)=>(tOf(a)-tOf(b))||byName(a,b)):byName);
       return(
         <Modal title={`${isOff?"퇴사자":"입사자"} ${isDone?(isOff?"처리 완료":"완료"):"진행 중"} (${rows.length}명)`}
           onClose={()=>setStatusModal(null)} width={680}>
-          <p style={{fontSize:12.5,color:"#8a919e",margin:"0 0 12px",lineHeight:1.6}}>행을 더블클릭하면 그 사람의 체크리스트 상세로 이동합니다.{isDone?" 완료된 인원은 현황 목록에는 나오지 않고 여기에서만 보입니다.":""}</p>
+          <p style={{fontSize:12.5,color:"#8a919e",margin:"0 0 12px",lineHeight:1.6}}>행을 더블클릭하면 그 사람의 체크리스트 상세로 이동합니다.{isDone?` ${isOff?"퇴사일":"입사일"}이 빠른 순으로 보여 줍니다. 현황 목록에서도 상태를 '${isOff?"처리 완료":"완료"}'로 고르면 볼 수 있습니다.`:""}</p>
           <div className="nx-app" style={{minHeight:0}}>
             <NxPeople rows={rows} isOff={isOff} pctOf={pctOf} dbl onOpen={e=>{setStatusModal(null);if(isOff)setSelectedOff(e);else setSelected(e);}}/>
           </div>
