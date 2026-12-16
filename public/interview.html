@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>면접 일정 선택</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%23fdb022'/%3E%3Crect x='13' y='17' width='38' height='33' rx='6' fill='%23303236'/%3E%3Cpath d='M13 28h38' fill='none' stroke='%23fdb022' stroke-linecap='round' stroke-linejoin='round' stroke-width='4'/%3E%3Cpath d='M23 12v9M41 12v9' fill='none' stroke='%23303236' stroke-linecap='round' stroke-linejoin='round' stroke-width='5'/%3E%3Crect x='21' y='34' width='9' height='9' rx='2.5' fill='%23fdb022'/%3E%3C/svg%3E" data-hr-icon="면접일정">
+<style>
+  :root { --ink: #151c2e; --sub: #66718c; --line: #e3e9f2; --accent: #2563eb; --danger: #e5484d; --bg: #f2f5fb; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "Pretendard Variable", Pretendard, "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+         background: var(--bg); color: var(--ink); -webkit-text-size-adjust: 100%; }
+  .wrap { max-width: 640px; margin: 0 auto; padding: 18px 16px 110px; }
+  header { margin-bottom: 14px; }
+  .brand { font-size: 12px; font-weight: 800; letter-spacing: .6px; color: var(--accent); }
+  h1 { font-size: 21px; font-weight: 800; letter-spacing: -.3px; margin-top: 4px; line-height: 1.35; }
+  .lead { font-size: 14px; color: var(--sub); line-height: 1.7; margin-top: 8px; }
+  .lead b { color: var(--ink); }
+  .note { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font-size: 13px; line-height: 1.7; color: var(--sub); margin-bottom: 14px; }
+  .note.warn { background: #fff8ec; border-color: #fcd9a0; color: #9a3412; }
+  .note.ok { background: #f2fbf6; border-color: #bfe6d0; color: #166534; }
+  .day { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; box-shadow: 0 1px 3px rgba(23,28,55,.06); }
+  .day h3 { font-size: 15px; font-weight: 700; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
+  .day h3 .we { color: var(--danger); }
+  .day h3 small { font-size: 12px; color: var(--sub); font-weight: 500; }
+  .slots { display: flex; flex-wrap: wrap; gap: 8px; }
+  .slot { border: 1.5px solid #d7dde9; background: #fff; color: var(--ink); border-radius: 999px; padding: 11px 16px;
+          font-size: 15px; font-family: inherit; cursor: pointer; min-width: 88px; min-height: 44px; transition: all .12s ease; touch-action: manipulation; }
+  .slot.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+  body.iv .slot.on { background: var(--danger); border-color: var(--danger); }
+  .slot:active { transform: scale(.97); }
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; background: rgba(255,255,255,.96); border-top: 1px solid var(--line);
+         padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); backdrop-filter: blur(8px); }
+  .bar .in { max-width: 640px; margin: 0 auto; display: flex; align-items: center; gap: 10px; }
+  .bar .cnt { font-size: 14px; color: var(--sub); flex: 1; }
+  .bar .cnt b { color: var(--ink); font-size: 16px; }
+  .btn { border: 0; border-radius: 12px; padding: 13px 20px; font-size: 15px; font-weight: 700; font-family: inherit; cursor: pointer; }
+  .btn.pri { background: var(--accent); color: #fff; box-shadow: 0 6px 16px -6px rgba(37,99,235,.6); }
+  .btn.pri:disabled { opacity: .5; box-shadow: none; }
+  .btn.plain { background: #eef1f6; color: var(--ink); }
+  .link { background: #fff; border: 1px solid var(--line); border-radius: 12px; color: var(--sub); font-size: 14px; cursor: pointer;
+          font-family: inherit; padding: 12px 18px; min-height: 44px; }
+  textarea { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 10px; font-size: 14px; font-family: inherit; min-height: 80px; margin-top: 8px; }
+  .done { text-align: center; padding: 30px 10px; }
+  .done .big { font-size: 46px; }
+  .done h2 { font-size: 20px; margin: 10px 0 6px; }
+  .done p { font-size: 14px; color: var(--sub); line-height: 1.7; }
+  .picked { text-align: left; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 14px 0; font-size: 14px; line-height: 1.8; }
+  .picked b { display: inline-block; min-width: 76px; }
+  .err { color: var(--danger); font-size: 13px; margin-top: 8px; }
+  .loading { color: var(--sub); text-align: center; padding: 40px 0; }
+  footer { margin-top: 26px; font-size: 12px; color: #9aa3b8; line-height: 1.7; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand" id="brand">BI MATRIX</div>
+    <h1 id="title">면접 일정 선택</h1>
+    <p class="lead" id="lead"></p>
+  </header>
+  <main id="main"><div class="loading">불러오는 중…</div></main>
+  <footer id="foot"></footer>
+</div>
+<div class="bar" id="bar" style="display:none">
+  <div class="in">
+    <div class="cnt" id="cnt"></div>
+    <button class="btn pri" id="submit">선택 완료</button>
+  </div>
+</div>
+<script>
+/* 이 페이지는 채용 대시보드(인사팀 PC)가 만든 링크로만 열립니다.
+   저장소는 체크리스트 사이트와 같은 곳(Supabase kv_store)이며,
+   ivreq_<토큰> = 요청 내용(이름·차수·고를 수 있는 시간), ivans_<토큰> = 답(고른 시간) 입니다. */
+const SB_URL = "https://hontxxomiezpikjgwayv.supabase.co";
+const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhvbnR4eG9taWV6cGlramd3YXl2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzgwODkzODgsImV4cCI6MjA5MzY2NTM4OH0.l6oiw0zbWvpQ7DeJZLAm1gjNWaojfhPYQKuc1sdo5Rg";
+const HDR = { "apikey": SB_KEY, "Authorization": "Bearer " + SB_KEY, "Content-Type": "application/json" };
+const token = (new URLSearchParams(location.search).get("t") || "").trim();
+const DOW = ["일", "월", "화", "수", "목", "금", "토"];
+let REQ = null, picked = {}, isIv = false, existing = null;
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+function kdate(s) { const d = new Date(s + "T00:00:00"); return `${d.getMonth() + 1}월 ${d.getDate()}일 (${DOW[d.getDay()]})`; }
+function ktime(t) { const [h, m] = t.split(":").map(Number); return (h < 12 ? "오전 " + (h === 0 ? 12 : h) : "오후 " + (h === 12 ? 12 : h - 12)) + "시" + (m ? ` ${m}분` : ""); }
+function isWe(s) { const d = new Date(s + "T00:00:00").getDay(); return d === 0 || d === 6; }
+function nowStr() { const d = new Date(), p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; }
+function count() { return Object.values(picked).reduce((n, v) => n + v.length, 0); }
+
+async function kvGet(k) {
+  const r = await fetch(`${SB_URL}/rest/v1/kv_store?key=eq.${encodeURIComponent(k)}&select=value`, { headers: HDR });
+  if (!r.ok) throw new Error("read " + r.status);
+  const rows = await r.json();
+  return rows.length ? rows[0].value : null;
+}
+async function kvPut(k, v) {
+  const r = await fetch(`${SB_URL}/rest/v1/kv_store`, { method: "POST", headers: { ...HDR, "Prefer": "resolution=merge-duplicates" },
+    body: JSON.stringify({ key: k, value: v }) });
+  if (!r.ok) throw new Error("write " + r.status);
+}
+
+function fail(msg) {
+  $("title").textContent = "링크를 열 수 없습니다";
+  $("lead").textContent = "";
+  $("main").innerHTML = `<div class="note warn">${esc(msg)}</div>`;
+  $("bar").style.display = "none";
+}
+
+async function init() {
+  if (!token) return fail("주소가 올바르지 않습니다. 받으신 링크를 다시 확인해 주세요.");
+  try { REQ = await kvGet("ivreq_" + token); } catch (e) { return fail("잠시 연결이 원활하지 않습니다. 잠시 후 다시 열어 주세요."); }
+  if (!REQ) return fail("링크가 올바르지 않거나 만료되었습니다. 담당자에게 문의해 주세요.");
+  isIv = REQ.kind === "interviewer";
+  document.body.classList.toggle("iv", isIv);
+  $("brand").textContent = REQ.company || "BI MATRIX";
+  document.title = (isIv ? "면접관 일정 확인" : `${REQ.round} 일정 선택`) + " · " + (REQ.company || "");
+  try { existing = await kvGet("ivans_" + token); } catch (e) { existing = null; }
+  if (existing && existing.picked) picked = JSON.parse(JSON.stringify(existing.picked));
+  render();
+}
+
+function render() {
+  const main = $("main");
+  $("foot").innerHTML = isIv ? "" : "문의: 인사기획팀 (보내드린 문자·메일로 회신해 주세요)";
+  if (REQ.status === "cancelled") {
+    $("title").textContent = isIv ? "면접관 일정 확인" : `${REQ.round} 일정 선택`;
+    $("lead").textContent = "";
+    main.innerHTML = `<div class="note warn">이 요청은 마감되었습니다. 변경 사항이 있으면 담당자에게 문의해 주세요.</div>`;
+    $("bar").style.display = "none";
+    return;
+  }
+  if (REQ.status === "confirmed" && REQ.confirmed) {
+    const d = String(REQ.confirmed).slice(0, 10), t = String(REQ.confirmed).length >= 16 ? String(REQ.confirmed).slice(11, 16) : "";
+    $("title").textContent = `${REQ.round} 일시가 확정되었습니다`;
+    $("lead").innerHTML = `<b>${esc(REQ.name)}</b>님, 아래 일시로 확정되었습니다. 세부 안내는 문자·메일로 드립니다.`;
+    main.innerHTML = `<div class="done"><div class="big">📅</div><h2>${esc(kdate(d))}${t ? " " + esc(ktime(t)) : " (시간은 따로 안내)"}</h2>
+      <p>${esc(REQ.company || "")} ${esc(REQ.round)}${REQ.duration ? ` · 약 ${esc(String(REQ.duration))}분` : ""}</p></div>`;
+    $("bar").style.display = "none";
+    return;
+  }
+  if (isIv) {
+    $("title").textContent = "면접관 일정 확인";
+    $("lead").innerHTML = `<b>${esc(REQ.name)}</b>님, 면접 일정 조율을 위해 <b>면접 진행이 어려운 시간</b>을 눌러 표시해 주세요.<br>표시하지 않은 시간은 가능한 것으로 봅니다.`;
+  } else {
+    $("title").textContent = `${REQ.round} 가능 시간 선택`;
+    $("lead").innerHTML = `<b>${esc(REQ.name)}</b>님, 안녕하세요. ${esc(REQ.company || "")} 인사기획팀입니다.<br>
+      ${esc(REQ.position ? REQ.position + " 직무 " : "")}${esc(REQ.round)} 일정을 잡고자 합니다. <b>가능하신 시간을 모두</b> 눌러 주세요 (여러 개 선택 가능).`;
+  }
+  let html = "";
+  if (existing) html += `<div class="note ok">${esc((existing.time || "").slice(0, 16))}에 제출하신 내용입니다. 고친 뒤 다시 [${isIv ? "표시 완료" : "선택 완료"}]를 누르면 새 내용으로 바뀝니다.</div>`;
+  const isPhone = /전화/.test(REQ.round || "");
+  const dur = esc(String(REQ.duration || (isPhone ? 30 : 60)));
+  html += `<div class="note">${isIv ? "표시하신 시간은 인사팀 달력에 '불가'로 들어갑니다."
+    : isPhone ? `전화인터뷰는 약 <b>${dur}분</b> 통화로 진행됩니다. 통화가 가능한 시간을 골라 주세요.`
+    : `면접은 약 <b>${dur}분</b> 진행됩니다.`}
+    ${REQ.deadline ? `<br><b>${esc(kdate(REQ.deadline))}까지</b> 선택 부탁드립니다.` : ""}
+    ${isIv ? "" : "<br>선택하신 시간 중 하나로 확정한 뒤 다시 안내드립니다."}</div>`;
+  // 저장소 값은 형식이 맞는 것만 쓴다 (누구나 쓸 수 있는 저장소라 화면에 그대로 넣지 않는다)
+  const okD = s => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s);
+  const okT = s => typeof s === "string" && /^\d{2}:\d{2}$/.test(s);
+  const dates = (Array.isArray(REQ.dates) ? REQ.dates : []).filter(d => okD(d) && Array.isArray((REQ.slots || {})[d]) && REQ.slots[d].some(okT));
+  dates.forEach(d => {
+    html += `<div class="day"><h3><span class="${isWe(d) ? "we" : ""}">${esc(kdate(d))}</span></h3><div class="slots">`
+      + REQ.slots[d].filter(okT).map(t => `<button type="button" class="slot${(picked[d] || []).includes(t) ? " on" : ""}" data-d="${d}" data-t="${t}">${t}</button>`).join("")
+      + `</div></div>`;
+  });
+  if (!dates.length) html += `<div class="note warn">고를 수 있는 시간이 없습니다. 담당자에게 문의해 주세요.</div>`;
+  if (!isIv) html += `<div style="text-align:center;margin-top:8px;"><button class="link" id="none-btn">가능한 시간이 없어요</button></div>`;
+  html += `<div id="none-box" style="display:none"><div class="note warn">가능한 시간이 없으시면 아래에 가능한 날짜·시간대를 적어 주세요. 인사팀이 확인 후 다시 연락드립니다.</div>
+    <textarea id="memo" placeholder="예: 9월 20일 이후 오후면 가능합니다">${esc((existing && existing.memo) || "")}</textarea>
+    <div style="margin-top:10px;"><button class="btn pri" id="none-submit">이대로 보내기</button></div></div>
+    <div class="err" id="err"></div>`;
+  main.innerHTML = html;
+  main.querySelectorAll(".slot").forEach(b => b.addEventListener("click", () => {
+    const d = b.dataset.d, t = b.dataset.t;
+    const set = new Set(picked[d] || []);
+    set.has(t) ? set.delete(t) : set.add(t);
+    if (set.size) picked[d] = [...set].sort(); else delete picked[d];
+    b.classList.toggle("on", set.has(t));
+    updateBar();
+  }));
+  const nb = $("none-btn");
+  if (nb) nb.addEventListener("click", () => { $("none-box").style.display = ""; $("memo").focus(); });
+  const ns = $("none-submit");
+  if (ns) ns.addEventListener("click", () => submit(true));
+  if (existing && existing.none) { $("none-box").style.display = ""; }
+  $("bar").style.display = "";
+  $("submit").textContent = isIv ? "표시 완료" : "선택 완료";
+  $("submit").onclick = () => submit(false);
+  updateBar();
+}
+function updateBar() {
+  const n = count();
+  $("cnt").innerHTML = isIv ? `어려운 시간 <b>${n}</b>개 표시` : `<b>${n}</b>개 선택`;
+  $("submit").disabled = !isIv && n === 0;
+}
+
+async function submit(none) {
+  const btn = none ? $("none-submit") : $("submit");
+  const memo = ($("memo") ? $("memo").value : "").trim();
+  if (none && !memo && !confirm("메모 없이 '가능한 시간 없음'으로 보낼까요?")) return;
+  btn.disabled = true; const old = btn.textContent; btn.textContent = "보내는 중…";
+  const ans = { picked: none ? {} : picked, none: !!none, memo, time: nowStr() };
+  try {
+    await kvPut("ivans_" + token, ans);
+    const back = await kvGet("ivans_" + token);   // 정말 저장됐는지 되읽기
+    if (!back || back.time !== ans.time) throw new Error("verify");
+  } catch (e) {
+    btn.disabled = false; btn.textContent = old;
+    $("err").textContent = "저장되지 않았습니다. 잠시 후 다시 시도해 주세요. (계속 안 되면 문자·메일로 알려주세요)";
+    return;
+  }
+  existing = ans;
+  if (none) picked = {};   // '가능한 시간 없음'으로 보냈으면 화면의 선택도 비운다
+  const list = Object.keys(ans.picked).sort().map(d => `<div><b>${esc(kdate(d))}</b> ${ans.picked[d].map(ktime).join(", ")}</div>`).join("");
+  $("main").innerHTML = `<div class="done"><div class="big">✅</div>
+    <h2>${isIv ? "표시가 전달되었습니다" : "제출되었습니다"}</h2>
+    <p>${isIv ? "감사합니다. 표시하신 시간은 인사팀 달력에 반영됩니다." : "감사합니다. 인사팀이 확인한 뒤 확정 일시를 문자·메일로 안내드립니다."}</p>
+    ${none ? `<div class="picked">가능한 시간 없음${memo ? `<br>메모: ${esc(memo)}` : ""}</div>` : `<div class="picked">${list}</div>`}
+    <button class="btn plain" id="again">다시 고치기</button></div>`;
+  $("bar").style.display = "none";
+  $("again").addEventListener("click", render);
+  window.scrollTo(0, 0);
+}
+init();
+</script>
+</body>
+</html>
