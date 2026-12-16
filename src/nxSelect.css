@@ -1,0 +1,38 @@
+/* HR 공통 디자인의 '드롭다운 목록' 사본 — 원본: D:\클로드 HR\디자인 통일 시안\적용\공통.css (2026-12-16) */
+/* 체크리스트 화면은 색 이름이 달라서, 목록에 쓰는 HR 공통 색을 여기에 적어 둔다 (디자인 통일 시안\적용\공통.css 와 같은 값) */
+.nxs-pop, select.nxs-open {
+  --nx-blue:#2b8cff;
+  --nx-focus:0 0 0 3px rgba(43,140,255,.22), 0 4px 10px rgba(40,60,100,.08);
+  --nx-font:"Pretendard","Malgun Gothic","맑은 고딕","Apple SD Gothic Neo",system-ui,sans-serif;
+  --nx-ink:#2a2d33;
+  --nx-line:#e3e7ee;
+  --nx-line2:#eef1f5;
+  --nx-sub:#667085;
+  --nx-tb:#e6f0ff;
+  --nx-tb-t:#1f6fe0;
+}
+/* ── 드롭다운 목록 (2026-12-16 요청) ──
+   <select> 를 눌렀을 때 뜨는 목록을 윈도우 기본 회색 목록 대신 이 디자인으로 보여준다.
+   닫혀 있는 칸(select)은 각 화면의 모양 그대로 — 목록만 바뀐다. 공통.js 의 'nxs' 가 그린다 */
+.nxs-pop{position:fixed;z-index:2147483000;box-sizing:border-box;min-width:120px;max-width:min(420px,calc(100vw - 16px));
+  overflow-y:auto;overscroll-behavior:contain;padding:6px;border-radius:14px;background:#fff;border:1px solid var(--nx-line,#e3e7ee);
+  box-shadow:0 18px 44px rgba(30,50,90,.18),0 2px 6px rgba(30,50,90,.06);font-family:var(--nx-font,"Malgun Gothic",sans-serif);
+  font-size:13.5px;color:var(--nx-ink,#2a2d33);line-height:1.35;outline:0;animation:nxs-in .12s ease-out;scrollbar-width:thin}
+.nxs-pop.up{animation-name:nxs-up}
+@keyframes nxs-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+@keyframes nxs-up{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.nxs-grp{padding:9px 12px 4px;font-size:11.5px;font-weight:700;color:var(--nx-sub,#667085);letter-spacing:-.01em;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;cursor:default}
+.nxs-grp:not(:first-child){margin-top:4px;border-top:1px solid var(--nx-line2,#eef1f5);padding-top:10px}
+.nxs-opt{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:9px;cursor:pointer;white-space:nowrap;user-select:none}
+.nxs-opt.ingrp{padding-left:18px}
+.nxs-opt span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.nxs-opt.act{background:#f1f6ff}
+.nxs-opt.sel{background:var(--nx-tb,#e6f0ff);color:var(--nx-tb-t,#1f6fe0);font-weight:700}
+.nxs-opt.sel::after{content:"";flex:none;width:12px;height:7px;margin-top:-3px;border:solid currentColor;border-width:0 0 2px 2px;transform:rotate(-45deg)}
+.nxs-opt.sel.act{background:#d8e8ff}
+.nxs-opt.off{opacity:.42;cursor:default}
+.nxs-opt.off.act{background:none}
+.nxs-empty{padding:10px 12px;color:var(--nx-sub,#667085)}
+select.nxs-open{box-shadow:var(--nx-focus,0 0 0 3px rgba(43,140,255,.22)) !important;border-color:var(--nx-blue,#2b8cff) !important}
+@media print{.nxs-pop{display:none !important}}
