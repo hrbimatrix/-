@@ -349,7 +349,7 @@ function NxCard({icon,bg,n,l,hint,color,onClick}){
     {hint&&<div className="nx-h">{hint}</div>}
   </div>);
 }
-// 명단 창 공용 줄 (완료 명단·통계 명단). dbl 이면 더블클릭, 아니면 한 번 클릭으로 상세
+// 명단 창 공용 줄 (완료 명단·통계 명단). 한 번 클릭으로 상세 (dbl 을 주면 더블클릭 — 2026-12-18 부터 쓰는 곳 없음)
 function NxPeople({rows,isOff,pctOf,onOpen,dbl,empty="해당하는 인원이 없습니다."}){
   const cols=pctOf?"90px 1fr 1.5fr .8fr 1.1fr 70px":"90px 1fr 1.5fr .8fr 1.1fr";
   const g={display:"grid",gridTemplateColumns:cols,columnGap:8,alignItems:"center"};
@@ -460,6 +460,24 @@ function tplFor(emp,base){
   });
   return out;
 }
+
+// ── OJT 퀴즈 완료 (2026-12-18) ──
+// 입사자가 OJT 퀴즈(onboarding.bimatrix.co.kr/quiz.html)를 내면 '입사 후(입사자용)'의 이 항목이 자동으로 체크된다.
+// 점수는 Supabase 함수 quiz_scores_for_checklist() 가 입사자 명단과 이름이 한 사람만 같은 경우만 돌려준다 (답·이름은 안 줌).
+// 함수는 HR\온보딩 퀴즈\Supabase_체크리스트연결.sql 로 만든다. 함수가 없거나 통신이 실패하면 점수 없이 그대로 동작한다.
+// 항목 id 는 고정 — 바꾸면 자동 체크가 끊긴다. 2026-07-13(첫 퀴즈 응답) 이후 입사자 명단에만 넣었다.
+const OJT_QUIZ_ITEM_ID="ojt_quiz_done";
+const hasItem=(tpl,id)=>Array.isArray(tpl)&&tpl.some(c=>(c.items||[]).some(i=>i.id===id));
+async function loadQuizScores(){
+  try{
+    const res=await fetch(`${SUPABASE_URL}/rest/v1/rpc/quiz_scores_for_checklist`,{method:"POST",
+      headers:{apikey:SUPABASE_ANON,Authorization:`Bearer ${SUPABASE_ANON}`,"Content-Type":"application/json"},body:"{}"});
+    if(!res.ok)return {};
+    const rows=await res.json();
+    return Object.fromEntries((Array.isArray(rows)?rows:[]).map(r=>[r.emp_id,r]));
+  }catch{return {};}
+}
+const fmtDay=iso=>{if(!iso)return"";const d=new Date(iso);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;};
 
 // ── 체크리스트 일괄 처리 (2026-12-02) ──
 // 줄 바깥 왼쪽의 검은 '네모' = 일괄 처리할 항목 고르기, 줄 안의 파란 '동그라미' = 완료 표시. 둘이 헷갈리지 않게 모양·자리·색을 다르게 했다.
@@ -1226,7 +1244,7 @@ function AttachBtn({itemId, empId, prefix}){
 // ─────────────────────────────────────────────────────────
 // ADMIN DETAIL
 // ─────────────────────────────────────────────────────────
-function AdminDetail({employee:initEmp,checks:initChecks,tpl:initTpl,onBack}){
+function AdminDetail({employee:initEmp,checks:initChecks,tpl:initTpl,quiz,onBack}){
   const [emp,setEmp]=useState(initEmp);
   const [checks,setChecks]=useState(initChecks);
   const [tpl,setTpl]=useState(initTpl);
@@ -1527,6 +1545,14 @@ const filteredExtReqs=extReqs.slice().reverse().filter(r=>{
               <b>{emp.joinDate}<button className="nx-btn d" onClick={()=>setEditJoinDate(true)}>변경</button></b>
             )}
           </div>
+          <div><span className="k">OJT 퀴즈</span>
+            {quiz?(
+              <b title={`${fmtDay(quiz.taken_at)} 제출`+(quiz.tries>1?` · ${quiz.tries}번 제출 중 가장 최근 결과`:"")}>
+                {quiz.score} / {quiz.total}점
+                <span style={{fontSize:12,fontWeight:600,color:"#8a919e"}}>{quiz.percent}% · {fmtDay(quiz.taken_at)}{quiz.tries>1?` (${quiz.tries}회)`:""}</span>
+              </b>
+            ):(<b style={{color:"#a9b0bc",fontWeight:600}}>미제출</b>)}
+          </div>
         </div>
         <div className="nx-dacts">
           <button className="nx-pillbtn" onClick={openBulkDue}>기한 일괄 변경</button>
@@ -1678,6 +1704,7 @@ const filteredExtReqs=extReqs.slice().reverse().filter(r=>{
                     ):(
                       <span className="tx">{item.label}</span>
                     )}
+                    {item.id===OJT_QUIZ_ITEM_ID&&<Badge text={quiz?"퀴즈 제출 · 자동 체크":"퀴즈를 내면 자동 체크"} color="#2b8cff"/>}
                     {hasOv&&<Badge text={`${fmtD(effDue)} (개별)`} color="#9B59B6"/>}
                     {over&&!done&&<Badge text="기한초과" color="#e5484d"/>}
                     {pendingExt&&<Badge text="연장요청" color="#F5A623"/>}
@@ -2346,7 +2373,8 @@ function AdminDashboard({onBack}){
   const [showAdd,setShowAdd]=useState(false);
   const [form,setForm]=useState({name:"",empId:"",department:"",position:"",joinDate:"",email:""});
   const [loading,setLoading]=useState(true);
-  const [lastClick,setLastClick]=useState({id:null,t:0});
+  const [quizMap,setQuizMap]=useState({});   // 입사자 id → OJT 퀴즈 최근 결과 (quiz_scores_for_checklist)
+  const dragEndAt=useRef(0);                 // 순서 끌기를 막 끝낸 클릭은 상세 열기로 치지 않는다
   const [filterDept,setFilterDept]=useState("전체");
   const [filterStatus,setFilterStatus]=useState("전체");
 
@@ -2393,7 +2421,6 @@ function AdminDashboard({onBack}){
   const [selectedOff,setSelectedOff]=useState(null);
   const [showAddOff,setShowAddOff]=useState(false);
   const [offForm,setOffForm]=useState({name:"",empId:"",department:"",position:"",leaveDate:"",email:""});
-  const [offLastClick,setOffLastClick]=useState({id:null,t:0});
   const [filterOffDept,setFilterOffDept]=useState("전체");
   const [filterOffStatus,setFilterOffStatus]=useState("전체");
   // 이름·사번 검색 (부서·상태 고르기와 함께 쓴다)
@@ -2419,6 +2446,14 @@ function AdminDashboard({onBack}){
     const map={},tplM={}; await Promise.all(empList.map(async e=>{
       const [c,pt]=await Promise.all([load(`checks_${e.id}`,true),load(`emp_tpl_${e.id}`,true)]);
       map[e.id]=c||{}; if(pt)tplM[e.id]=pt;
+    }));
+    // OJT 퀴즈를 낸 입사자는 'OJT 퀴즈 완료'를 자동 체크해서 저장한다 (그 항목이 명단에 있는 사람만)
+    const qs=await loadQuizScores(); setQuizMap(qs);
+    await Promise.all(empList.map(async e=>{
+      if(!qs[e.id]||map[e.id][OJT_QUIZ_ITEM_ID])return;
+      if(!hasItem(tplM[e.id]||tplFor(e,t||DEFAULT_TEMPLATE),OJT_QUIZ_ITEM_ID))return;
+      map[e.id]={...map[e.id],[OJT_QUIZ_ITEM_ID]:true};
+      await save(`checks_${e.id}`,map[e.id],true);
     }));
     setChecksMap(map); setTplMap(tplM);
     const offList=offEmpsRaw||[]; setOffEmps(offList); setOffTpl(offTplRaw||DEFAULT_OFFBOARDING_TEMPLATE);
@@ -2465,10 +2500,10 @@ function AdminDashboard({onBack}){
   }
 
 
+  // 명단 줄을 한 번 누르면 상세가 열린다 (2026-12-18 요청, 전에는 더블클릭)
   function handleRowClick(emp){
-    const now=Date.now();
-    if(lastClick.id===emp.id&&now-lastClick.t<450)setSelected(emp);
-    setLastClick({id:emp.id,t:now});
+    if(Date.now()-dragEndAt.current<400)return;
+    setSelected(emp);
   }
 
   async function addOffboardingEmployee(){
@@ -2486,9 +2521,8 @@ function AdminDashboard({onBack}){
   }
 
   function handleOffRowClick(emp){
-    const now=Date.now();
-    if(offLastClick.id===emp.id&&now-offLastClick.t<450)setSelectedOff(emp);
-    setOffLastClick({id:emp.id,t:now});
+    if(Date.now()-dragEndAt.current<400)return;
+    setSelectedOff(emp);
   }
 
   function handleExtTabClick(key){setExtPanel(p=>p===key?null:key);}
@@ -2511,7 +2545,7 @@ function AdminDashboard({onBack}){
   // 상세 화면에서 사이드바를 누르면 목록으로 돌아가며 그 탭을 연다
   const navFromDetail=k=>{setSelected(null);setSelectedOff(null);setActiveTab(k);reload();};
   if(selectedOff)return <Shell active="offboarding" onNav={navFromDetail}><OffboardingDetail employee={selectedOff} checks={offChecksMap[selectedOff.id]||{}} tpl={offTpl} onBack={()=>{setSelectedOff(null);reload();}} isAdmin={true}/></Shell>;
-  if(selected)return <Shell active="onboarding" onNav={navFromDetail}><AdminDetail employee={selected} checks={checksMap[selected.id]||{}} tpl={tplFor(selected,tpl)} onBack={()=>{setSelected(null);reload();}}/></Shell>;
+  if(selected)return <Shell active="onboarding" onNav={navFromDetail}><AdminDetail employee={selected} checks={checksMap[selected.id]||{}} tpl={tplFor(selected,tpl)} quiz={quizMap[selected.id]} onBack={()=>{setSelected(null);reload();}}/></Shell>;
 
 
   // 열 정렬: 클릭=오름차순, 더블클릭=내림차순
@@ -2576,6 +2610,7 @@ function AdminDashboard({onBack}){
       window.removeEventListener("pointermove",onMove); window.removeEventListener("pointerup",onUp);
       window.removeEventListener("pointercancel",onCancel); window.removeEventListener("keydown",onKey);
       body.style.userSelect=prevSel; body.style.cursor=prevCur;
+      dragEndAt.current=Date.now();
       const from=dragIdRef.current, drop=dropRef.current;
       dragIdRef.current=null; dropRef.current=null; setDragId(null); setDropAt(null);
       if(commit)moveEmpRef.current(from,drop,isOff);
@@ -2700,7 +2735,7 @@ const filteredExt=allExtReqs.filter(r=>{
               const elapsed=daysBetween(isOff?emp.leaveDate:emp.joinDate);
               const sc=pct===100?"#22b07d":pct===0?"#ef5350":"#f5a623";
               const extPendingN=isOff?0:allExtReqs.filter(r=>r.empId===emp.id&&r.status==="pending").length;
-              return(<div key={emp.id} className={"nx-row nx-grid "+rowCls(emp)} data-emp-id={emp.id} title="더블클릭 → 상세보기"
+              return(<div key={emp.id} className={"nx-row nx-grid "+rowCls(emp)} data-emp-id={emp.id} title="누르면 상세보기"
                 onClick={()=>isOff?handleOffRowClick(emp):handleRowClick(emp)}>
                 <div>{handleEl(emp,isOff)}</div>
                 <div className="id">{emp.empId||"-"}</div>
@@ -2975,9 +3010,9 @@ const filteredExt=allExtReqs.filter(r=>{
       return(
         <Modal title={`${isOff?"퇴사자":"입사자"} ${isDone?(isOff?"처리 완료":"완료"):"진행 중"} (${rows.length}명)`}
           onClose={()=>setStatusModal(null)} width={680}>
-          <p style={{fontSize:12.5,color:"#8a919e",margin:"0 0 12px",lineHeight:1.6}}>행을 더블클릭하면 그 사람의 체크리스트 상세로 이동합니다.{isDone?` ${isOff?"퇴사일":"입사일"}이 빠른 순으로 보여 줍니다. 현황 목록에서도 상태를 '${isOff?"처리 완료":"완료"}'로 고르면 볼 수 있습니다.`:""}</p>
+          <p style={{fontSize:12.5,color:"#8a919e",margin:"0 0 12px",lineHeight:1.6}}>행을 누르면 그 사람의 체크리스트 상세로 이동합니다.{isDone?` ${isOff?"퇴사일":"입사일"}이 빠른 순으로 보여 줍니다. 현황 목록에서도 상태를 '${isOff?"처리 완료":"완료"}'로 고르면 볼 수 있습니다.`:""}</p>
           <div className="nx-app" style={{minHeight:0}}>
-            <NxPeople rows={rows} isOff={isOff} pctOf={pctOf} dbl onOpen={e=>{setStatusModal(null);if(isOff)setSelectedOff(e);else setSelected(e);}}/>
+            <NxPeople rows={rows} isOff={isOff} pctOf={pctOf} onOpen={e=>{setStatusModal(null);if(isOff)setSelectedOff(e);else setSelected(e);}}/>
           </div>
         </Modal>
       );
