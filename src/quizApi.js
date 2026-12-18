@@ -98,7 +98,7 @@ export async function login(email, password) {
   const d = await r.json().catch(() => ({}));
   if (!r.ok) {
     const m = String(d.error_code || d.error_description || d.msg || d.message || "");
-    if (/invalid_credentials|invalid login/i.test(m)) throw new Error("이메일 또는 비밀번호가 맞지 않습니다.");
+    if (/invalid_credentials|invalid login/i.test(m)) throw new Error("이메일 또는 비밀번호가 맞지 않습니다. (supabase.com 로그인 계정이 아니라, 프로젝트 Authentication → Users 에 만든 관리자 계정이어야 합니다)");
     if (/not.?confirmed/i.test(m)) throw new Error("아직 인증되지 않은 계정입니다. Supabase 에서 계정을 'Auto Confirm'으로 만들어 주세요.");
     if (r.status === 429) throw new Error("로그인 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.");
     throw new Error("로그인하지 못했습니다. (" + (m || r.status) + ")");

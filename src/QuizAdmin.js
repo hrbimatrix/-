@@ -474,7 +474,7 @@ function QzLogin({ Head }) {
         <label>비밀번호<input className="qz-in" type="password" autoComplete="current-password" value={pw} onChange={e => setPw(e.target.value)} required /></label>
         {msg && <div className="qz-msg bad" role="alert">{msg}</div>}
         <button className="qz-primary" disabled={busy || !email || !pw}>{busy ? "확인 중…" : "로그인"}</button>
-        <p className="qz-note">Supabase에 등록된 인사팀 관리자 계정으로 로그인합니다. 브라우저를 닫으면 자동으로 로그아웃됩니다.
+        <p className="qz-note">Supabase 프로젝트의 <b>Authentication → Users</b>에 만든 관리자 계정(이메일·비밀번호)으로 로그인합니다. supabase.com 사이트에 들어갈 때 쓰는 계정과는 다릅니다. 브라우저를 닫으면 자동으로 로그아웃됩니다.
           {api.IS_MOCK && <><br /><b>개발용 가짜 자료 모드</b> — 아무 이메일·비밀번호로 들어갑니다.</>}</p>
       </form>
     </div>

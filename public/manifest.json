@@ -1,6 +1,6 @@
 {
-  "short_name": "React App",
-  "name": "Create React App Sample",
+  "short_name": "입퇴사 인사이트",
+  "name": "BI MATRIX 입퇴사 관리 인사이트",
   "icons": [
     {
       "src": "favicon.ico",

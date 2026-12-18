@@ -766,7 +766,7 @@ function UserHome({onLogin}){
         <div style={{textAlign:"center",marginBottom:28}}>
           <div style={{width:56,height:56,background:"linear-gradient(135deg,#38bdf8,#38bdf8)",borderRadius:16,display:"flex",alignItems:"center",justifyContent:"center",margin:"0 auto 14px",fontSize:26}}>📋</div>
           <div style={{fontSize:11,fontWeight:700,letterSpacing:"3px",color:"#38bdf8",marginBottom:6}}>BI MATRIX</div>
-          <h1 style={{fontSize:22,fontWeight:800,color:"#151c2e",margin:"0 0 6px",letterSpacing:"-.3px"}}>입/퇴사 체크리스트</h1>
+          <h1 style={{fontSize:22,fontWeight:800,color:"#151c2e",margin:"0 0 6px",letterSpacing:"-.3px"}}>입퇴사 관리 인사이트</h1>
           <p style={{color:"#9090aa",fontSize:13,margin:0}}>아래 유형을 선택하세요</p>
         </div>
         {children}
