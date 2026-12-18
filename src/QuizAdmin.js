@@ -1256,7 +1256,10 @@ function QzApply({ latest, qs, diff, pub, onClose, onDone }) {
     try { const r = await api.publish(clean, note.trim(), from.version); setVer(r.version); setPhase("done"); onDone(r.version); }
     catch (e) { setError(e); setPhase("error"); }
   }
-  const live = pub && ver && pub.version === ver && pub.phase === "live";
+  // 반영 확인은 한 번 되면 붙잡아 둔다 — 편집 화면의 안내(pub)는 20초 뒤 사라지는데, 그때 이 창이 다시 '배포 중'으로 돌아가지 않게 (2026-12-18)
+  const [seenLive, setSeenLive] = useState(false);
+  useEffect(() => { if (pub && ver && pub.version === ver && pub.phase === "live") setSeenLive(true); }, [pub, ver]);
+  const live = seenLive || !!(pub && ver && pub.version === ver && pub.phase === "live");
   const stepIcon = st => <span className={"qz-si " + st}>{st === "ok" ? "✓" : st === "run" ? <span className="qz-spin" style={{ width: 12, height: 12 }} /> : st === "ng" ? "!" : ""}</span>;
   const failAt = error?.step === "github" ? 2 : 1;
   const steps = [
