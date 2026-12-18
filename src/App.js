@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
 import SeatMap from "./SeatMap";
+import QuizAdmin from "./QuizAdmin";
+import { useQuizSession, logout as quizLogout, loadQuizDone, loadQuizScores } from "./quizApi";
 
 const DEFAULT_TEMPLATE = [
   { id:"cat_1", category:"입사 2주 전", dueDays:-14, color:"#9B59B6",
@@ -114,8 +116,14 @@ const NX_CSS=`
 .nx-lbl{font-size:10px;color:var(--sub);font-weight:600}
 .nx-main{position:relative;margin-left:106px;padding:30px 44px 60px;min-width:1120px}
 .nx-main.bare{margin-left:0}
+.nx-main.fluid{min-width:0}
 .nx-topline{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;color:var(--sub);font-size:13px;margin-bottom:26px;min-height:36px}
 .nx-topline b.brand{color:var(--ink2);font-weight:700;letter-spacing:.14em;font-size:11px}
+.nx-brand{display:inline-flex;align-items:center;gap:10px}
+.nx-logo{display:inline-flex;align-items:center;background:#303236;border-radius:10px;padding:6px 12px;box-shadow:0 6px 14px rgba(0,0,0,.14)}
+.nx-logo img{height:19px;width:auto;display:block}
+.nx-admin{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:var(--ink2);white-space:nowrap}
+.nx-admin i{width:8px;height:8px;border-radius:50%;background:var(--ok);display:inline-block}
 .nx-topright{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .nx-reqs{display:flex;gap:6px;align-items:center}
 .nx-reqs-l{font-size:11.5px;font-weight:700;color:var(--sub);margin-right:2px}
@@ -296,6 +304,10 @@ const NX_NAV=[
   {k:"onboarding",l:"입사자",icon:(<svg viewBox="0 0 48 48"><defs>{nxg("nxa1","#7cc0ff","#2b7cff")}{nxg("nxa2","#b9a4ff","#7a5cf0")}</defs>
     <circle cx="31" cy="17" r="7" fill="url(#nxa2)"/><path d="M19 40c0-8 5-13 12-13s12 5 12 13z" fill="url(#nxa2)" opacity=".9"/>
     <circle cx="18" cy="15" r="8" fill="url(#nxa1)"/><path d="M4 41c0-9 6-15 14-15s14 6 14 15z" fill="url(#nxa1)"/></svg>)},
+  // OJT 퀴즈 관리 (2026-12-18) — 입사자 바로 아래. 인사팀 관리자 로그인 후에만 내용이 보인다 (QuizAdmin.js)
+  {k:"quiz",l:"Quiz",icon:(<svg viewBox="0 0 48 48"><defs>{nxg("nxq1","#b9a4ff","#7a5cf0")}{nxg("nxq2","#7cc0ff","#2b7cff")}</defs>
+    <rect x="9" y="7" width="30" height="36" rx="6" fill="url(#nxq1)"/><rect x="17" y="3" width="14" height="8" rx="3" fill="url(#nxq2)"/>
+    <path d="M16 26l5.5 5.5L32.5 20" stroke="#fff" strokeWidth="4.2" fill="none" strokeLinecap="round" strokeLinejoin="round"/></svg>)},
   {k:"offboarding",l:"퇴사자",icon:(<svg viewBox="0 0 48 48"><defs>{nxg("nxb1","#ffd27a","#ff9d2e")}{nxg("nxb2","#ff8fb5","#e84c8b")}</defs>
     <rect x="9" y="5" width="22" height="38" rx="5" fill="url(#nxb1)"/><circle cx="25" cy="25" r="2.4" fill="#fff"/>
     <path d="M30 24h10m0 0-5-5m5 5-5 5" stroke="url(#nxb2)" strokeWidth="4.5" fill="none" strokeLinecap="round" strokeLinejoin="round"/></svg>)},
@@ -328,8 +340,10 @@ function Shell({active,onNav,right,bare,children}){
         <div className="nx-lbl">{n.l}</div>
       </div>))}
     </div></nav>}
-    <main className={"nx-main"+(bare?" bare":"")}>
-      <div className="nx-topline"><span><b className="brand">BI MATRIX</b>&nbsp;&nbsp;·&nbsp;&nbsp;입퇴사 관리 인사이트</span><div className="nx-topright">{right}</div></div>
+    {/* Quiz 탭은 노트북·작은 화면에서도 가로 스크롤 없이 맞춰지도록 최소 너비를 풀어 둔다 */}
+    <main className={"nx-main"+(bare?" bare":"")+(active==="quiz"?" fluid":"")}>
+      {/* 회사 로고 (흰색 원본 그대로 — 밝은 배경에서 보이도록 진회색 배지 위에, 2026-12-18) */}
+      <div className="nx-topline"><span className="nx-brand"><span className="nx-logo"><img src={`${process.env.PUBLIC_URL||""}/brand/bimatrix-logo-white.png`} alt="BI MATRIX"/></span>·&nbsp;입퇴사 관리 인사이트</span><div className="nx-topright">{right}</div></div>
       {children}
     </main>
   </div>);
@@ -463,20 +477,12 @@ function tplFor(emp,base){
 
 // ── OJT 퀴즈 완료 (2026-12-18) ──
 // 입사자가 OJT 퀴즈(onboarding.bimatrix.co.kr/quiz.html)를 내면 '입사 후(입사자용)'의 이 항목이 자동으로 체크된다.
-// 점수는 Supabase 함수 quiz_scores_for_checklist() 가 입사자 명단과 이름이 한 사람만 같은 경우만 돌려준다 (답·이름은 안 줌).
-// 함수는 HR\온보딩 퀴즈\Supabase_체크리스트연결.sql 로 만든다. 함수가 없거나 통신이 실패하면 점수 없이 그대로 동작한다.
+// 자동 체크는 quiz_done_for_checklist() (누가 냈는지만, 누구나), 상세 화면 점수는 quiz_scores_for_checklist() — 2026-12-18부터
+// 인사팀 관리자가 Quiz 탭에서 로그인했을 때만 받는다 (quizApi.js · HR\온보딩 퀴즈\Supabase_Quiz관리.sql).
+// 함수가 없거나 통신이 실패하면 점수·자동 체크 없이 그대로 동작한다.
 // 항목 id 는 고정 — 바꾸면 자동 체크가 끊긴다. 2026-07-13(첫 퀴즈 응답) 이후 입사자 명단에만 넣었다.
 const OJT_QUIZ_ITEM_ID="ojt_quiz_done";
 const hasItem=(tpl,id)=>Array.isArray(tpl)&&tpl.some(c=>(c.items||[]).some(i=>i.id===id));
-async function loadQuizScores(){
-  try{
-    const res=await fetch(`${SUPABASE_URL}/rest/v1/rpc/quiz_scores_for_checklist`,{method:"POST",
-      headers:{apikey:SUPABASE_ANON,Authorization:`Bearer ${SUPABASE_ANON}`,"Content-Type":"application/json"},body:"{}"});
-    if(!res.ok)return {};
-    const rows=await res.json();
-    return Object.fromEntries((Array.isArray(rows)?rows:[]).map(r=>[r.emp_id,r]));
-  }catch{return {};}
-}
 const fmtDay=iso=>{if(!iso)return"";const d=new Date(iso);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;};
 
 // ── 체크리스트 일괄 처리 (2026-12-02) ──
@@ -1244,7 +1250,7 @@ function AttachBtn({itemId, empId, prefix}){
 // ─────────────────────────────────────────────────────────
 // ADMIN DETAIL
 // ─────────────────────────────────────────────────────────
-function AdminDetail({employee:initEmp,checks:initChecks,tpl:initTpl,quiz,onBack}){
+function AdminDetail({employee:initEmp,checks:initChecks,tpl:initTpl,quiz,quizDone,onBack}){
   const [emp,setEmp]=useState(initEmp);
   const [checks,setChecks]=useState(initChecks);
   const [tpl,setTpl]=useState(initTpl);
@@ -1545,12 +1551,15 @@ const filteredExtReqs=extReqs.slice().reverse().filter(r=>{
               <b>{emp.joinDate}<button className="nx-btn d" onClick={()=>setEditJoinDate(true)}>변경</button></b>
             )}
           </div>
+          {/* 점수는 인사팀 관리자가 로그인했을 때만 (Quiz 탭에서 로그인). 아니면 냈는지만 */}
           <div><span className="k">OJT 퀴즈</span>
             {quiz?(
               <b title={`${fmtDay(quiz.taken_at)} 제출`+(quiz.tries>1?` · ${quiz.tries}번 제출 중 가장 최근 결과`:"")}>
-                {quiz.score} / {quiz.total}점
-                <span style={{fontSize:12,fontWeight:600,color:"#8a919e"}}>{quiz.percent}% · {fmtDay(quiz.taken_at)}{quiz.tries>1?` (${quiz.tries}회)`:""}</span>
+                {Math.round(Number(quiz.score)*10)/10} / {Math.round(Number(quiz.total)*10)/10}점
+                <span style={{fontSize:12,fontWeight:600,color:"#6b7383"}}>{quiz.percent}% · {fmtDay(quiz.taken_at)}{quiz.tries>1?` (${quiz.tries}회)`:""}</span>
               </b>
+            ):quizDone?(<b style={{fontWeight:700}} title="점수는 Quiz 탭에서 인사팀 관리자로 로그인하면 보입니다">제출 완료
+                <span style={{fontSize:12,fontWeight:600,color:"#6b7383"}}>점수는 관리자 로그인 후</span></b>
             ):(<b style={{color:"#a9b0bc",fontWeight:600}}>미제출</b>)}
           </div>
         </div>
@@ -1704,7 +1713,7 @@ const filteredExtReqs=extReqs.slice().reverse().filter(r=>{
                     ):(
                       <span className="tx">{item.label}</span>
                     )}
-                    {item.id===OJT_QUIZ_ITEM_ID&&<Badge text={quiz?"퀴즈 제출 · 자동 체크":"퀴즈를 내면 자동 체크"} color="#2b8cff"/>}
+                    {item.id===OJT_QUIZ_ITEM_ID&&<Badge text={quiz||quizDone?"퀴즈 제출 · 자동 체크":"퀴즈를 내면 자동 체크"} color="#2b8cff"/>}
                     {hasOv&&<Badge text={`${fmtD(effDue)} (개별)`} color="#9B59B6"/>}
                     {over&&!done&&<Badge text="기한초과" color="#e5484d"/>}
                     {pendingExt&&<Badge text="연장요청" color="#F5A623"/>}
@@ -2373,7 +2382,10 @@ function AdminDashboard({onBack}){
   const [showAdd,setShowAdd]=useState(false);
   const [form,setForm]=useState({name:"",empId:"",department:"",position:"",joinDate:"",email:""});
   const [loading,setLoading]=useState(true);
-  const [quizMap,setQuizMap]=useState({});   // 입사자 id → OJT 퀴즈 최근 결과 (quiz_scores_for_checklist)
+  const [quizMap,setQuizMap]=useState({});   // 입사자 id → OJT 퀴즈 최근 점수 (관리자 로그인 때만, quiz_scores_for_checklist)
+  const [quizDone,setQuizDone]=useState({}); // 입사자 id → 퀴즈 냈음 (누구나, quiz_done_for_checklist)
+  const quizSession=useQuizSession();
+  const quizGuard=useRef(null);              // Quiz 문제 관리에서 저장 안 한 변경이 있으면 다른 탭으로 가기 전에 묻는다
   const dragEndAt=useRef(0);                 // 순서 끌기를 막 끝낸 클릭은 상세 열기로 치지 않는다
   const [filterDept,setFilterDept]=useState("전체");
   const [filterStatus,setFilterStatus]=useState("전체");
@@ -2448,7 +2460,7 @@ function AdminDashboard({onBack}){
       map[e.id]=c||{}; if(pt)tplM[e.id]=pt;
     }));
     // OJT 퀴즈를 낸 입사자는 'OJT 퀴즈 완료'를 자동 체크해서 저장한다 (그 항목이 명단에 있는 사람만)
-    const qs=await loadQuizScores(); setQuizMap(qs);
+    const qs=await loadQuizDone(); setQuizDone(qs);
     await Promise.all(empList.map(async e=>{
       if(!qs[e.id]||map[e.id][OJT_QUIZ_ITEM_ID])return;
       if(!hasItem(tplM[e.id]||tplFor(e,t||DEFAULT_TEMPLATE),OJT_QUIZ_ITEM_ID))return;
@@ -2466,6 +2478,12 @@ function AdminDashboard({onBack}){
   },[]);
 
   useEffect(()=>{reload();}, [reload]);
+  // 상세 화면 점수: 관리자 로그인이 바뀔 때마다 다시 받는다 (로그아웃하면 지운다)
+  useEffect(()=>{ if(!quizSession){setQuizMap({});return;} loadQuizScores().then(setQuizMap); },[quizSession]);
+  const isQuizTarget=useCallback(e=>hasItem(tplMap[e.id]||tplFor(e,tpl),OJT_QUIZ_ITEM_ID),[tplMap,tpl]);
+  // 탭 옮기기·로그아웃 전에 Quiz 문제 관리의 저장 안 한 변경을 확인
+  const guarded=go=>{ if(!quizGuard.current||quizGuard.current(go))go(); };
+  const goTab=k=>{ if(k===activeTab)return; guarded(()=>setActiveTab(k)); };
 
   async function addEmployee(){
     if(!form.name||!form.empId||!form.department||!form.position||!form.joinDate){toast("모든 필수 항목을 입력해주세요.","warning");return;}
@@ -2545,7 +2563,7 @@ function AdminDashboard({onBack}){
   // 상세 화면에서 사이드바를 누르면 목록으로 돌아가며 그 탭을 연다
   const navFromDetail=k=>{setSelected(null);setSelectedOff(null);setActiveTab(k);reload();};
   if(selectedOff)return <Shell active="offboarding" onNav={navFromDetail}><OffboardingDetail employee={selectedOff} checks={offChecksMap[selectedOff.id]||{}} tpl={offTpl} onBack={()=>{setSelectedOff(null);reload();}} isAdmin={true}/></Shell>;
-  if(selected)return <Shell active="onboarding" onNav={navFromDetail}><AdminDetail employee={selected} checks={checksMap[selected.id]||{}} tpl={tplFor(selected,tpl)} quiz={quizMap[selected.id]} onBack={()=>{setSelected(null);reload();}}/></Shell>;
+  if(selected)return <Shell active="onboarding" onNav={navFromDetail}><AdminDetail employee={selected} checks={checksMap[selected.id]||{}} tpl={tplFor(selected,tpl)} quiz={quizMap[selected.id]} quizDone={!!quizDone[selected.id]} onBack={()=>{setSelected(null);reload();}}/></Shell>;
 
 
   // 열 정렬: 클릭=오름차순, 더블클릭=내림차순
@@ -2765,7 +2783,11 @@ const filteredExt=allExtReqs.filter(r=>{
     {key:"approved",icon:"✅",label:"승인됨", count:extApproved,color:"#27AE60"},
   ];
 
-  return(<Shell active={activeTab} onNav={setActiveTab} right={<>
+  return(<Shell active={activeTab} onNav={goTab} right={<>
+      {quizSession&&(<>
+        <span className="nx-admin" title={quizSession.email}><i/>인사팀 관리자</span>
+        <button className="nx-pillbtn" onClick={()=>guarded(quizLogout)}>로그아웃</button>
+      </>)}
       {extAll>0&&(<div className="nx-reqs">
         <span className="nx-reqs-l">기한 연장 요청</span>
         {DASH_EXT_TABS.map(tab=>(
@@ -2848,6 +2870,10 @@ const filteredExt=allExtReqs.filter(r=>{
 
     {activeTab==="onboarding"&&listPage(false)}
     {activeTab==="offboarding"&&listPage(true)}
+
+    {/* ── OJT 퀴즈: 응시 결과 · 문항별 통계 · 문제 관리 (QuizAdmin.js, 인사팀 관리자 전용) ── */}
+    {activeTab==="quiz"&&<QuizAdmin employees={employees} isTarget={isQuizTarget} rankOfPos={rankOfPos}
+      Head={NxHead} Card={NxCard} DateRange={NxDateRange} toast={toast} navGuard={quizGuard}/>}
 
     {/* ── 자리배치도: 실제 배치도 기준 평면도 (SeatMap.js) ── */}
     {activeTab==="seats"&&<SeatMap employees={employees} loadStrict={loadStrict} save={save} toast={toast} Head={NxHead} Card={NxCard}/>}
