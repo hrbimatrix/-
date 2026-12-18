@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OJT 수강 확인 퀴즈</title>
+  <!--
+    2026-12-18 퀴즈만 남김: 견본 안내 페이지(인사말·조직도·체크리스트·꿀팁·맛집)를 빼고,
+    구글 설문 'OJT 수강 확인 퀴즈'의 실제 문제 10개를 넣었다.
+    게시: 온보딩 사이트 저장소의 public/quiz.html → https://onboarding.bimatrix.co.kr/quiz.html (QR 로 연다)
+    원본은 HR\온보딩 퀴즈\준비\onboarding.html — 고칠 때는 원본을 고친 뒤 public/quiz.html 로 복사한다.
+  -->
+  <style>
+    /* ─── Reset & Variables ─────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --primary:   #4F46E5;
+      --primary-l: #818CF8;
+      --green:     #10B981;
+      --amber:     #F59E0B;
+      --red:       #EF4444;
+      --bg:        #F8FAFC;
+      --card:      #FFFFFF;
+      --text:      #1E293B;
+      --muted:     #64748B;
+      --border:    #E2E8F0;
+      --radius:    14px;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+
+    /* ─── Hero ──────────────────────────────────────────── */
+    .hero {
+      background: linear-gradient(135deg, #4F46E5 0%, #7C3AED 55%, #EC4899 100%);
+      color: #fff; text-align: center; padding: 3rem 1.5rem 2.75rem;
+    }
+    .hero-chip {
+      display: inline-block;
+      background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.3);
+      border-radius: 999px; padding: .3rem 1rem;
+      font-size: .75rem; letter-spacing: .08em; margin-bottom: 1.1rem;
+    }
+    .hero h1 { font-size: clamp(1.7rem,4.5vw,2.5rem); font-weight: 800; line-height: 1.25; margin-bottom: .6rem; }
+    .hero p { font-size: .95rem; opacity: .9; max-width: 480px; margin: 0 auto; }
+
+    /* ─── Buttons ───────────────────────────────────────── */
+    .btn {
+      display: inline-block; padding: .7rem 1.6rem; border-radius: 10px;
+      font-size: .9rem; font-weight: 600; cursor: pointer; border: none;
+      transition: .2s; text-decoration: none; font-family: inherit;
+    }
+    .btn:disabled { opacity: .55; cursor: default; transform: none !important; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: #4338CA; transform: translateY(-1px); }
+    .btn-outline { background: #fff; color: var(--muted); border: 1.5px solid var(--border); }
+    .btn-outline:hover:not(:disabled) { border-color: var(--primary-l); color: var(--primary); }
+
+    /* ─── Layout ────────────────────────────────────────── */
+    main { max-width: 760px; margin: 0 auto; padding: 2.5rem 1.5rem 3rem; }
+    .card {
+      background: var(--card); border-radius: var(--radius);
+      border: 1px solid var(--border);
+      box-shadow: 0 1px 4px rgba(0,0,0,.04);
+    }
+    .quiz-wrap { padding: 1.75rem; }
+
+    /* ─── 시작 화면 ─────────────────────────────────────── */
+    #quiz-start { text-align: center; }
+    #quiz-start > p { color: var(--muted); font-size: .9rem; margin-bottom: 1.5rem; }
+    .quiz-form {
+      display: grid; grid-template-columns: 1fr 1fr; gap: .9rem;
+      max-width: 480px; margin: 0 auto 1.25rem; text-align: left;
+    }
+    .form-group { display: flex; flex-direction: column; gap: .35rem; }
+    .form-group label { font-size: .78rem; font-weight: 600; color: var(--muted); }
+    .form-group input {
+      padding: .6rem .85rem; border: 1.5px solid var(--border);
+      border-radius: 8px; font-size: .9rem; outline: none;
+      transition: border-color .2s; font-family: inherit; background: #fff;
+    }
+    .form-group input:focus { border-color: var(--primary); }
+    .form-note { font-size: .72rem; color: var(--muted); }
+    .start-err { color: #B91C1C; font-size: .85rem; margin-bottom: 1rem; }
+
+    /* ─── 진행 바 ───────────────────────────────────────── */
+    .progress-wrap { margin-bottom: 1.5rem; }
+    .progress-label {
+      display: flex; justify-content: space-between;
+      font-size: .75rem; color: var(--muted); margin-bottom: .4rem;
+    }
+    .progress-bar { height: 6px; background: var(--border); border-radius: 999px; overflow: hidden; }
+    .progress-fill {
+      height: 100%; background: linear-gradient(90deg, var(--primary), var(--primary-l));
+      border-radius: 999px; transition: width .4s ease;
+    }
+
+    /* ─── 질문 ──────────────────────────────────────────── */
+    .q-num {
+      font-size: .7rem; font-weight: 700; letter-spacing: .1em;
+      color: var(--primary); text-transform: uppercase; margin-bottom: .35rem;
+    }
+    .q-chip {
+      display: inline-block; font-size: .68rem; padding: .18rem .55rem;
+      border-radius: 999px; margin-bottom: .9rem;
+      background: #F0FDF4; color: #059669;
+    }
+    .q-text { font-size: 1.05rem; font-weight: 600; line-height: 1.6; margin-bottom: 1.1rem; }
+
+    /* 객관식 보기 */
+    .mc-list { display: flex; flex-direction: column; gap: .55rem; }
+    .mc-btn {
+      width: 100%; padding: .8rem 1rem; border: 2px solid var(--border);
+      border-radius: 10px; background: #fff; text-align: left; font-size: .9rem;
+      cursor: pointer; transition: .15s; font-family: inherit; color: var(--text);
+      display: flex; align-items: center; gap: .7rem;
+    }
+    .mc-btn:hover:not(:disabled) { border-color: var(--primary-l); background: #F5F7FF; }
+    .mc-btn:disabled { cursor: default; }
+    .mc-btn.ans-correct { border-color: var(--green)!important; background: #F0FDF4!important; color: #059669; }
+    .mc-btn.ans-wrong   { border-color: var(--red)!important;   background: #FEF2F2!important; color: #DC2626; }
+    .mc-letter {
+      width: 26px; height: 26px; border-radius: 50%; background: var(--bg);
+      border: 1.5px solid var(--border); display: flex; align-items: center;
+      justify-content: center; font-size: .75rem; font-weight: 700; flex-shrink: 0;
+    }
+
+    /* 피드백 */
+    .feedback {
+      margin-top: .9rem; padding: .8rem 1rem; border-radius: 8px;
+      font-size: .875rem; line-height: 1.6;
+    }
+    .fb-correct { background: #F0FDF4; color: #059669; border: 1px solid #6EE7B7; }
+    .fb-wrong   { background: #FEF2F2; color: #B91C1C; border: 1px solid #FCA5A5; }
+
+    .quiz-nav {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-top: 1.4rem;
+    }
+
+    /* ─── 결과 화면 ─────────────────────────────────────── */
+    #quiz-result { text-align: center; }
+    .result-emoji { font-size: 4rem; display: block; margin-bottom: 1rem; }
+    .result-score { font-size: 3rem; font-weight: 800; color: var(--primary); line-height: 1; }
+    .result-total { font-size: 1rem; color: var(--muted); margin-bottom: 1.25rem; }
+    .result-msg  { font-size: 1.1rem; font-weight: 600; margin-bottom: .4rem; }
+    .result-sub  { font-size: .875rem; color: var(--muted); margin-bottom: 1.75rem; }
+    .score-bar { height: 10px; background: var(--border); border-radius: 999px; overflow: hidden; max-width: 280px; margin: 0 auto 1.5rem; }
+    .score-fill { height: 100%; width: 0; border-radius: 999px; transition: width 1s ease; }
+    .result-actions { display: flex; gap: .75rem; justify-content: center; flex-wrap: wrap; }
+
+    .review-list { text-align: left; margin-top: 1.75rem; border-top: 1px solid var(--border); padding-top: 1.5rem; }
+    .review-list h3 { font-size: .9rem; font-weight: 700; margin-bottom: 1rem; }
+    .review-item {
+      display: flex; gap: .65rem; padding: .7rem 0;
+      border-bottom: 1px solid var(--border); font-size: .85rem;
+    }
+    .r-icon { flex-shrink: 0; font-size: 1rem; margin-top: 1px; }
+    .r-q { font-weight: 500; }
+    .r-a { color: var(--muted); font-size: .8rem; margin-top: .15rem; }
+
+    /* 제출 상태 */
+    .submit-status {
+      margin-top: 1.25rem; padding: .8rem 1rem;
+      border-radius: 8px; font-size: .875rem; text-align: center;
+    }
+    .st-loading { background: #F0F9FF; color: #0369A1; }
+    .st-ok      { background: #F0FDF4; color: #059669; }
+    .st-err     { background: #FEF2F2; color: #B91C1C; }
+
+    /* ─── Footer ────────────────────────────────────────── */
+    footer {
+      text-align: center; padding: 1.5rem;
+      color: var(--muted); font-size: .8rem;
+      border-top: 1px solid var(--border);
+    }
+
+    @media (max-width: 600px) {
+      .quiz-form { grid-template-columns: 1fr; }
+      .form-group input { font-size: 16px; }   /* 아이폰에서 입력칸을 누를 때 화면이 확대되지 않게 */
+      main { padding: 1.5rem 1rem 2rem; }
+      .quiz-wrap { padding: 1.25rem; }
+    }
+
+    @keyframes fadeUp { from { opacity:0; transform:translateY(16px); } to { opacity:1; transform:translateY(0); } }
+    .fade-up { animation: fadeUp .45s ease both; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="hero-chip">✏️ OJT 수강 확인</div>
+  <h1>OJT 수강 확인 퀴즈</h1>
+  <p>OJT 영상을 모두 시청한 뒤 문제를 풀어주세요.</p>
+</header>
+
+<main>
+  <div class="card quiz-wrap">
+
+    <!-- 시작 화면 -->
+    <div id="quiz-start">
+      <p>총 <strong id="q-count"></strong>문제 · 객관식<br>문제를 다 푼 뒤 <strong>결과 제출하기</strong>를 눌러야 인사기획팀에 전달됩니다.</p>
+      <div class="quiz-form">
+        <div class="form-group">
+          <label for="inp-name">이름 *</label>
+          <input type="text" id="inp-name" maxlength="40" placeholder="홍길동" autocomplete="name" />
+        </div>
+        <div class="form-group">
+          <label for="inp-dept">부서</label>
+          <input type="text" id="inp-dept" maxlength="60" placeholder="예: 경영기획실" />
+          <span class="form-note">아직 정해지지 않았으면 비워 두셔도 됩니다.</span>
+        </div>
+        <div class="form-group" style="grid-column:1/-1;">
+          <label for="inp-date">입사일</label>
+          <input type="date" id="inp-date" />
+        </div>
+      </div>
+      <div id="start-err" class="start-err hidden"></div>
+      <button class="btn btn-primary" onclick="startQuiz()">퀴즈 시작하기 →</button>
+    </div>
+
+    <!-- 진행 화면 -->
+    <div id="quiz-body" class="hidden">
+      <div class="progress-wrap">
+        <div class="progress-label">
+          <span id="q-progress-text"></span>
+          <span id="q-score-text"></span>
+        </div>
+        <div class="progress-bar"><div class="progress-fill" id="q-progress-fill" style="width:0%"></div></div>
+      </div>
+      <div id="q-content"></div>
+      <div class="quiz-nav">
+        <button class="btn btn-outline" id="btn-prev" onclick="prevQ()" style="visibility:hidden">← 이전</button>
+        <button class="btn btn-primary" id="btn-next" onclick="nextQ()" disabled>다음 →</button>
+      </div>
+    </div>
+
+    <!-- 결과 화면 -->
+    <div id="quiz-result" class="hidden">
+      <span class="result-emoji" id="r-emoji"></span>
+      <div class="result-score" id="r-score"></div>
+      <div class="result-total" id="r-total"></div>
+      <div class="score-bar"><div class="score-fill" id="r-bar"></div></div>
+      <div class="result-msg" id="r-msg"></div>
+      <div class="result-sub" id="r-sub"></div>
+      <div class="result-actions">
+        <button class="btn btn-primary" id="btn-submit" onclick="submitResult()">📊 결과 제출하기</button>
+        <button class="btn btn-outline" onclick="retryQuiz()">다시 풀기</button>
+      </div>
+      <div id="submit-status" class="hidden"></div>
+      <div class="review-list">
+        <h3>문제 리뷰</h3>
+        <div id="r-review"></div>
+      </div>
+    </div>
+
+  </div>
+</main>
+
+<footer>문의: 인사기획팀</footer>
+
+<script>
+/* ══════════════════════════════════════════════════════════════════════
+   🔧 결과 저장 (2026-12-08 구글 시트 → 회사 Supabase 로 옮김)
+   ─────────────────────────────────────────────────────────────────────
+   결과는 회사 Supabase(insa@ 계정)의 quiz_results 표에 쌓인다.
+   아래 열쇠는 '공개용' 값이라 이 파일로는 결과를 넣기만 할 수 있다(읽기·지우기 불가).
+   결과 보기: 인사팀 업무 포털 → '온보딩 퀴즈 결과' (인사팀 PC 전용)
+   표 만드는 명령: ..\Supabase_표만들기.sql
+   ══════════════════════════════════════════════════════════════════════ */
+const SB_URL = 'https://hontxxomiezpikjgwayv.supabase.co';
+const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhvbnR4eG9taWV6cGlramd3YXl2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzgwODkzODgsImV4cCI6MjA5MzY2NTM4OH0.l6oiw0zbWvpQ7DeJZLAm1gjNWaojfhPYQKuc1sdo5Rg';
+
+/* ══════════════════════════════════════════════════════════════════════
+   🔧 퀴즈 문제 (구글 설문 'OJT 수강 확인 퀴즈'와 같은 10문제)
+   ─────────────────────────────────────────────────────────────────────
+   text:    문제
+   options: 보기 (위에서부터 A, B, C, D …)
+   answer:  정답 보기의 순서 — 0부터 센다 (A=0, B=1, C=2, D=3)
+   explain: 답을 고른 뒤 보여 줄 설명
+   ⚠️ 글 안에 작은따옴표(')를 쓰지 말 것. 문제마다 끝에 쉼표(,)를 붙일 것.
+
+   정답·보기는 2026-12-18 구글 설문(forms.gle/1bxr6UzGimhMar56A)과 같은 순서로 넣었다.
+   설문 문제를 바꾸면 여기도 같이 바꾼다.
+   ══════════════════════════════════════════════════════════════════════ */
+const QUESTIONS = [
+  {
+    text: '[경조사] 조의금을 지원받으려면 어떻게 해야 하나요?',
+    options: [
+      '인사기획팀에 내용을 전달하면 대신 신청해준다',
+      '비즈플레이 전자결재에서 경조금 신청서를 작성해 제출한다',
+      '팀장님께 말씀드리면 팀장님이 대신 신청해준다',
+      '별도 절차 없이 급여에 자동 포함된다'
+    ],
+    answer: 0,
+    explain: '경조사가 생기면 인사기획팀에 내용을 전달해 주세요. 인사기획팀이 대신 신청해 드립니다.'
+  },
+  {
+    text: '[증명서] 재직증명서를 발급하는 방법은?',
+    options: [
+      '인사기획팀에 메일로 요청한다',
+      '본인이 직접 BCP에서 발급한다',
+      '팀장님께 말씀드리면 팀장님이 대신 신청해준다',
+      '소속 본부장에게 요청 시 본부장이 직접 발급한다'
+    ],
+    answer: 1,
+    explain: '재직증명서는 BCP에서 본인이 직접 발급합니다.'
+  },
+  {
+    text: '[To do list] 신규입사자가 입사한 첫 주에 해야할 일이 아닌 것은?',
+    options: [
+      '백신 설치',
+      '인사기록카드 작성',
+      '명함 신청',
+      '고정 IP 설정'
+    ],
+    answer: 2,
+    explain: '명함 신청은 입사 첫 주에 해야 할 일이 아닙니다.'
+  },
+  {
+    text: '[인사기록카드] 인사기록카드 작성에 대한 설명으로 맞는 것은?',
+    options: [
+      '입사할 때 낸 엑셀 인사카드로 대체되므로 따로 작성할 필요 없다',
+      'BCP에서 직접 작성하며, 입사 주에 제출해야 한다',
+      '인사기획팀이 대신 작성해준다',
+      '수습 기간이 끝난 뒤에 작성하면 된다'
+    ],
+    answer: 1,
+    explain: '인사기록카드는 BCP에서 직접 작성하고, 입사한 주에 제출해야 합니다.'
+  },
+  {
+    text: '[인사기록카드] 승인 요청 후 내용이 빈칸으로 보일 때 올바른 대처는?',
+    options: [
+      '오류이므로 처음부터 다시 작성한다',
+      'SWAT팀에 오류 문의를 한다',
+      '승인 전에는 원래 빈칸으로 보이므로 승인될 때까지 기다린다',
+      '인사기획팀에 전화해서 복구를 요청한다'
+    ],
+    answer: 2,
+    explain: '승인 전에는 내용이 원래 빈칸으로 보입니다. 승인될 때까지 기다리면 됩니다.'
+  },
+  {
+    text: '[BCP] BCP 사용법이 궁금하거나 PPT에 없는 내용을 확인하고 싶을 때 가장 먼저 해야 할 일은?',
+    options: [
+      'SWAT팀에 바로 전화한다',
+      '옆자리 동료에게 물어본다',
+      'B-GPT 업무 지원 에이전트에 물어본다',
+      '인사기획팀에 메일을 보낸다'
+    ],
+    answer: 2,
+    explain: 'BCP 사용법이나 PPT에 없는 내용은 먼저 B-GPT 업무 지원 에이전트에 물어보세요.'
+  },
+  {
+    text: '[비즈플레이] 개인 경비 청구용 카드로 등록할 수 없는 카드는?',
+    options: [
+      '신한카드',
+      '농협카드',
+      '카카오뱅크',
+      '비씨카드'
+    ],
+    answer: 2,
+    explain: '카카오뱅크 카드는 비즈플레이 개인 경비 청구용 카드로 등록할 수 없습니다.'
+  },
+  {
+    text: '[휴가] 휴가 신청 절차로 올바른 것은?',
+    options: [
+      '비즈플레이에서만 신청하면 끝난다',
+      'BCP에서만 신청하면 끝난다',
+      'BCP에서 신청서 작성 후 PDF 저장, 비즈플레이 전자결재에 첨부해 제출한다',
+      'PM이 1년 휴가 계획을 취합하여 메일을 보낸다'
+    ],
+    answer: 2,
+    explain: '휴가는 BCP에서 신청서를 작성해 PDF로 저장한 뒤, 비즈플레이 전자결재에 첨부해 제출합니다.'
+  },
+  {
+    text: '[경비] 야근 식대에 대한 설명으로 맞는 것은?',
+    options: [
+      '금액 제한 없이 청구할 수 있다',
+      '밤 9시까지 근무할 경우 1인당 최대 13,000원까지 지원된다',
+      '재무기획팀에 영수증을 제출하면 현금을 받을 수 있다',
+      '법인카드로만 결제해야 인정된다'
+    ],
+    answer: 1,
+    explain: '밤 9시까지 근무하면 야근 식대가 1인당 최대 13,000원까지 지원됩니다.'
+  },
+  {
+    text: '[복지] 생일 조기퇴근에 대한 설명으로 맞는 것은?',
+    options: [
+      '생일이 주말이면 다음 출근일에 조기퇴근할 수 있다',
+      '생일 주간 중 원하는 날 하루 조기퇴근할 수 있다',
+      '생일 당일에만 오후 3시 조기퇴근 가능하며, 팀장이나 사업부장에게 말하고 퇴근한다',
+      '조기퇴근 시간은 오후 1시이며 생일 당일에 그대로 퇴근한다'
+    ],
+    answer: 2,
+    explain: '생일 조기퇴근은 생일 당일에만 오후 3시에 할 수 있으며, 팀장이나 사업부장에게 말하고 퇴근합니다.'
+  }
+];
+
+/* ══ 상태 ══ */
+let currentQ = 0;
+let answers  = new Array(QUESTIONS.length).fill(null);
+let userName = '', userDept = '', userDate = '';
+let submitted = false;
+
+const $ = id => document.getElementById(id);
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+$('q-count').textContent = QUESTIONS.length;
+
+/* ══ 시작 ══ */
+function startQuiz() {
+  userName = $('inp-name').value.trim();
+  if (!userName) {
+    $('start-err').textContent = '이름을 입력해 주세요.';
+    $('start-err').classList.remove('hidden');
+    $('inp-name').focus();
+    return;
+  }
+  $('start-err').classList.add('hidden');
+  userDept = $('inp-dept').value.trim();
+  userDate = $('inp-date').value;
+  $('quiz-start').classList.add('hidden');
+  $('quiz-body').classList.remove('hidden');
+  renderQuestion(0);
+}
+
+/* ══ 문제 그리기 ══ */
+const isCorrect = i => answers[i] !== null && answers[i] === QUESTIONS[i].answer;
+const scoreNow  = () => QUESTIONS.filter((_, i) => isCorrect(i)).length;
+
+function renderQuestion(idx) {
+  currentQ = idx;
+  const q = QUESTIONS[idx];
+  const done = answers[idx] !== null;
+
+  $('q-progress-text').textContent = `문제 ${idx + 1} / ${QUESTIONS.length}`;
+  $('q-score-text').textContent    = `현재 점수: ${scoreNow()}점`;
+  $('q-progress-fill').style.width = ((idx + 1) / QUESTIONS.length * 100) + '%';
+  $('btn-prev').style.visibility   = idx > 0 ? 'visible' : 'hidden';
+  $('btn-next').textContent = idx === QUESTIONS.length - 1 ? '결과 보기 →' : '다음 →';
+  $('btn-next').disabled    = !done;
+
+  const box = $('q-content');
+  box.replaceChildren();
+  box.className = 'fade-up';
+  box.append(el('div', 'q-num', `Q${idx + 1}`), el('div', 'q-chip', '객관식'), el('div', 'q-text', q.text));
+
+  const list = el('div', 'mc-list');
+  q.options.forEach((opt, i) => {
+    const btn = el('button', 'mc-btn');
+    btn.type = 'button';
+    btn.disabled = done;
+    if (done && i === q.answer) btn.classList.add('ans-correct');
+    if (done && answers[idx] === i && i !== q.answer) btn.classList.add('ans-wrong');
+    btn.append(el('span', 'mc-letter', String.fromCharCode(65 + i)), document.createTextNode(opt));
+    btn.onclick = () => { answers[idx] = i; renderQuestion(idx); };
+    list.append(btn);
+  });
+  box.append(list);
+
+  if (done) {
+    const ok = isCorrect(idx);
+    box.append(el('div', 'feedback ' + (ok ? 'fb-correct' : 'fb-wrong'), (ok ? '✅ 정답! ' : '❌ 오답! ') + q.explain));
+  }
+}
+
+// 휴대폰에서 '다음'을 누르면 새 문제의 맨 위가 보이게
+const toTop = () => document.querySelector('.quiz-wrap').scrollIntoView({ behavior: 'smooth', block: 'start' });
+function nextQ() {
+  if (currentQ < QUESTIONS.length - 1) renderQuestion(currentQ + 1);
+  else showResult();
+  toTop();
+}
+function prevQ() {
+  if (currentQ > 0) renderQuestion(currentQ - 1);
+  toTop();
+}
+
+/* ══ 결과 ══ */
+function showResult() {
+  $('quiz-body').classList.add('hidden');
+  const result = $('quiz-result');
+  result.classList.remove('hidden');
+  result.classList.add('fade-up');
+
+  const score = scoreNow(), total = QUESTIONS.length;
+  const pct = Math.round(score / total * 100);
+  const [emoji, msg, sub] =
+      pct >= 90 ? ['🏆', '훌륭합니다!', 'OJT 내용을 완벽하게 기억하고 계시네요.']
+    : pct >= 70 ? ['🎉', '잘 하셨어요!', '틀린 문제만 한 번 더 확인해 보세요.']
+    : pct >= 50 ? ['💪', '조금 더 확인이 필요해요!', 'OJT 자료를 한 번 더 읽어 보시면 도움이 될 거예요.']
+    :             ['📖', 'OJT 자료를 다시 읽어 보세요!', '궁금한 점은 인사기획팀에 물어봐 주세요.'];
+
+  $('r-emoji').textContent = emoji;
+  $('r-score').textContent = score;
+  $('r-total').textContent = `/ ${total} 문제 정답 (${pct}%)`;
+  $('r-msg').textContent   = msg;
+  $('r-sub').textContent   = sub;
+
+  const bar = $('r-bar');
+  bar.style.width = '0';
+  bar.style.background = pct >= 70 ? 'linear-gradient(90deg,#10B981,#34D399)'
+                       : pct >= 50 ? 'linear-gradient(90deg,#F59E0B,#FCD34D)'
+                       :             'linear-gradient(90deg,#EF4444,#FCA5A5)';
+  setTimeout(() => { bar.style.width = pct + '%'; }, 100);
+
+  const review = $('r-review');
+  review.replaceChildren();
+  QUESTIONS.forEach((q, i) => {
+    const mine = answers[i] === null ? '미응답' : q.options[answers[i]];
+    const item = el('div', 'review-item');
+    const body = el('div');
+    body.append(el('div', 'r-q', `Q${i + 1}. ${q.text}`), el('div', 'r-a', `내 답: ${mine} · 정답: ${q.options[q.answer]}`));
+    item.append(el('span', 'r-icon', isCorrect(i) ? '✅' : '❌'), body);
+    review.append(item);
+  });
+}
+
+/* ══ 결과 제출 (회사 Supabase) ══ */
+async function submitResult() {
+  if (submitted) return;
+  const btn = $('btn-submit');
+  btn.disabled = true;
+  const score = scoreNow(), total = QUESTIONS.length;
+  showStatus('st-loading', '⏳ 결과를 저장하는 중입니다...');
+  try {
+    const res = await fetch(SB_URL + '/rest/v1/quiz_results', {
+      method: 'POST',
+      headers: { 'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY,
+                 'Content-Type': 'application/json', 'Prefer': 'return=minimal' },
+      body: JSON.stringify({
+        name: userName.slice(0, 40), department: userDept.slice(0, 60),
+        join_date: (userDate || '').slice(0, 20), score, total,
+        percent: Math.round(score / total * 100),
+        answers: QUESTIONS.map((q, i) => answers[i] === null ? '미응답' : q.options[answers[i]])
+      })
+    });
+    if (!res.ok) throw new Error('서버 오류 ' + res.status);
+    submitted = true;
+    btn.textContent = '✅ 제출 완료';
+    showStatus('st-ok', '✅ 결과가 저장되었습니다! 인사기획팀에서 확인할 예정입니다.');
+  } catch {
+    btn.disabled = false;
+    showStatus('st-err', '❌ 저장에 실패했습니다. 잠시 후 다시 시도하거나 인사기획팀에 문의해 주세요.');
+  }
+}
+
+function showStatus(cls, msg) {
+  const s = $('submit-status');
+  s.className = 'submit-status ' + cls;
+  s.textContent = msg;
+}
+
+/* ══ 다시 풀기 ══ */
+function retryQuiz() {
+  answers = new Array(QUESTIONS.length).fill(null);
+  submitted = false;
+  $('btn-submit').disabled = false;
+  $('btn-submit').textContent = '📊 결과 제출하기';
+  $('submit-status').className = 'hidden';
+  $('quiz-result').classList.add('hidden');
+  $('quiz-body').classList.remove('hidden');
+  renderQuestion(0);
+  toTop();
+}
+</script>
+</body>
+</html>
