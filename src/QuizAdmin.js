@@ -470,6 +470,27 @@ function QzLogin({ Head }) {
   </>);
 }
 
+// 입사자에게 나눠 줄 퀴즈 QR (2026-12-22) — 그림은 public/quiz/qr.png (원본 HR\\온보딩 퀴즈\\OJT퀴즈_QR.png)
+const QUIZ_URL = "https://onboarding.bimatrix.co.kr/quiz.html";
+const QR_SRC = `${process.env.PUBLIC_URL || ""}/quiz/qr.png`;
+function QzQr({ onClose, toast }) {
+  useEffect(() => { const h = e => { if (e.key === "Escape") onClose(); }; window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h); }, [onClose]);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(QUIZ_URL); toast("퀴즈 주소를 복사했습니다.", "success"); }
+    catch { toast("복사하지 못했습니다. 주소를 직접 선택해 복사해 주세요.", "error"); }
+  };
+  return (<Modal size="sm" onClose={onClose} label="입사자용 퀴즈 QR">
+    <div className="qz-mh qz-dtop"><p className="qz-mt">입사자용 퀴즈 QR</p><button className="qz-x" onClick={onClose} aria-label="닫기">✕</button></div>
+    <div className="qz-mb" style={{ textAlign: "center" }}>
+      <img src={QR_SRC} alt={`OJT 수강 확인 퀴즈 QR — ${QUIZ_URL}`} style={{ display: "block", margin: "0 auto", maxWidth: "100%", maxHeight: "calc(100vh - 230px)" }} />
+    </div>
+    <div className="qz-mf"><div className="r">
+      <button className="qz-btn2" onClick={copy}>주소 복사</button>
+      <a className="qz-primary" href={QR_SRC} download="OJT퀴즈_QR.png" style={{ display: "inline-flex", alignItems: "center", textDecoration: "none" }}>그림 저장</a>
+    </div></div>
+  </Modal>);
+}
+
 function QuizMain({ employees, isTarget, rankOfPos, Head, Card, DateRange, toast, navGuard }) {
   const emps = useMemo(() => (api.IS_MOCK ? api.mockEmployees() : (employees || [])), [employees]);
   const targetFn = useMemo(() => (api.IS_MOCK ? () => true : isTarget), [isTarget]);
@@ -520,6 +541,7 @@ function QuizMain({ employees, isTarget, rankOfPos, Head, Card, DateRange, toast
   const [sf, setSf] = useState({ ver: null, from: "", to: "", dept: "전체" });
   const [detail, setDetail] = useState(null);   // {list, index, wrongOnly, pin}
   const [unOpen, setUnOpen] = useState(false);
+  const [qrOpen, setQrOpen] = useState(false);
 
   // ── 문제 편집 (하위 메뉴를 오가도 유지) ──
   const [ed, setEd] = useState(null);   // {qs, base, saved(JSON), draft}
@@ -606,7 +628,9 @@ function QuizMain({ employees, isTarget, rankOfPos, Head, Card, DateRange, toast
       <button key={k} role="tab" aria-selected={sub === k} className={"nx-pillbtn" + (sub === k ? " on" : "")} onClick={() => setSub(k)}>{l}</button>))}
     <span className="sp" />
     {live != null && <span className="qz-livepill">입사자 화면 문제 <b>v{live}</b></span>}
+    <button className="qz-btn2" onClick={() => setQrOpen(true)}>QR 보기</button>
     <button className="qz-btn2" onClick={reload} disabled={loading}>{loading ? <span className="qz-spin" /> : "↻"} 새로고침</button>
+    {qrOpen && <QzQr onClose={() => setQrOpen(false)} toast={toast} />}
   </div>);
 
   const headProps = { chip: "Quiz", title: "OJT 퀴즈", capT: "Onboarding Quiz", cap: "입사자 OJT 퀴즈의 응시 결과와 문제를 관리합니다." };
