@@ -1558,8 +1558,8 @@ const filteredExtReqs=extReqs.slice().reverse().filter(r=>{
                 {Math.round(Number(quiz.score)*10)/10} / {Math.round(Number(quiz.total)*10)/10}점
                 <span style={{fontSize:12,fontWeight:600,color:"#6b7383"}}>{quiz.percent}% · {fmtDay(quiz.taken_at)}{quiz.tries>1?` (${quiz.tries}회)`:""}</span>
               </b>
-            ):quizDone?(<b style={{fontWeight:700}} title="점수는 Quiz 탭에서 인사팀 관리자로 로그인하면 보입니다">제출 완료
-                <span style={{fontSize:12,fontWeight:600,color:"#6b7383"}}>점수는 관리자 로그인 후</span></b>
+            ):quizDone?(<b style={{fontWeight:700}} title="점수는 인사팀 업무 포털에서 열면 보입니다">제출 완료
+                <span style={{fontSize:12,fontWeight:600,color:"#6b7383"}}>점수는 포털에서 열면 보임</span></b>
             ):(<b style={{color:"#a9b0bc",fontWeight:600}}>미제출</b>)}
           </div>
         </div>

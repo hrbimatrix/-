@@ -454,29 +454,18 @@ export default function QuizAdmin(props) {
   </div>);
 }
 
+// 로그인 창 없음 (2026-12-22) — 인사팀 업무 포털에서 열면 자동으로 이어진다. 여기는 이어받지 못했을 때의 안내만.
 function QzLogin({ Head }) {
-  const [email, setEmail] = useState("");
-  const [pw, setPw] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState("");
-  async function submit(e) {
-    e.preventDefault(); setBusy(true); setMsg("");
-    try { await api.login(email, pw); }
-    catch (err) { setMsg(err.message); }
-    finally { setBusy(false); setPw(""); }
-  }
+  const st = api.usePortalState();
   return (<>
     <Head chip="Quiz" title="OJT 퀴즈" capT="HR Admin Only" cap="응시 결과와 문제 관리는 인사팀 관리자만 볼 수 있습니다." />
     <div className="nx-glass qz-login">
-      <form onSubmit={submit}>
-        <div className="t">인사팀 관리자 로그인</div>
-        <label>이메일<input className="qz-in" type="email" autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} required /></label>
-        <label>비밀번호<input className="qz-in" type="password" autoComplete="current-password" value={pw} onChange={e => setPw(e.target.value)} required /></label>
-        {msg && <div className="qz-msg bad" role="alert">{msg}</div>}
-        <button className="qz-primary" disabled={busy || !email || !pw}>{busy ? "확인 중…" : "로그인"}</button>
-        <p className="qz-note">Supabase 프로젝트의 <b>Authentication → Users</b>에 만든 관리자 계정(이메일·비밀번호)으로 로그인합니다. supabase.com 사이트에 들어갈 때 쓰는 계정과는 다릅니다. 브라우저를 닫으면 자동으로 로그아웃됩니다.
-          {api.IS_MOCK && <><br /><b>개발용 가짜 자료 모드</b> — 아무 이메일·비밀번호로 들어갑니다.</>}</p>
-      </form>
+      {st === "wait" ? <div className="t" role="status">불러오는 중…</div> : (<>
+        <div className="t">인사팀 업무 포털에서 열어 주세요</div>
+        <p className="qz-note">포털의 <b>입퇴사 관리 인사이트</b> 버튼으로 열면 따로 로그인하지 않아도 바로 보입니다.</p>
+        {st !== "none" && <div className="qz-msg bad" role="alert">{st}</div>}
+      </>)}
+      {api.IS_MOCK && <button className="qz-primary" onClick={api.mockLogin}>개발용 가짜 자료로 보기</button>}
     </div>
   </>);
 }
@@ -1269,7 +1258,7 @@ function QzApply({ latest, qs, diff, pub, onClose, onDone }) {
     [`입사자 화면에서 v${ver || next} 확인`, live ? "ok" : ""],
   ];
   const errText = !error ? "" : error.step === "config" ? "서버 함수(quiz-publish)나 GitHub 토큰이 아직 설정되지 않았습니다. 설정 안내를 확인해 주세요."
-    : error.step === "auth" ? "로그인이 끝났습니다. 다시 로그인한 뒤 적용해 주세요."
+    : error.step === "auth" ? "로그인이 끝났습니다. 인사팀 업무 포털에서 다시 연 뒤 적용해 주세요."
     : error.step === "github" ? `GitHub 반영에 실패해 입사자 화면은 그대로입니다 (v${from.version} 유지).`
     : "적용하지 못했습니다. 입사자 화면은 그대로입니다.";
   return (<Modal size="md" onClose={phase === "running" ? undefined : onClose} label="입사자 화면에 적용">

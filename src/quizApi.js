@@ -4,6 +4,7 @@
 //
 // · 관리자 로그인은 Supabase Authentication 계정 + quiz_admins 명단(DB)으로 확인한다. 화면만 숨기는 게 아니라
 //   결과·문제를 주는 DB 함수가 매번 다시 확인한다.
+// · 로그인 창은 없다 — 인사팀 업무 포털에서 열면 포털이 로그인을 이어 준다 (2026-12-22).
 // · 로그인 정보는 이 탭(sessionStorage)에만 둔다 — 브라우저를 닫으면 로그아웃된다.
 // · GitHub 토큰은 여기 없다. '적용하기'는 서버 함수(quiz-publish)가 GitHub 에 올린다.
 // ─────────────────────────────────────────────────────────
@@ -43,7 +44,7 @@ const toSession = d => ({
   expires_at: d.expires_at || Math.floor(Date.now() / 1000) + (d.expires_in || 3600),
   email: d.user?.email || session?.email || "",
 });
-const authError = msg => Object.assign(new Error(msg || "로그인이 끝났습니다. 다시 로그인해 주세요."), { auth: true });
+const authError = msg => Object.assign(new Error(msg || "로그인이 끝났습니다. 인사팀 업무 포털에서 다시 열어 주세요."), { auth: true });
 
 async function rawRpc(fn, args, token) {
   const r = await fetch(`${SB_URL}/rest/v1/rpc/${fn}`, {
@@ -86,31 +87,35 @@ async function adminRpc(fn, args) {
   }
 }
 
-export async function login(email, password) {
-  if (mock) { write(await mock.login(email, password)); return; }
-  let r;
-  try {
-    r = await fetch(`${SB_URL}/auth/v1/token?grant_type=password`, {
-      method: "POST", headers: { apikey: SB_ANON, "Content-Type": "application/json" },
-      body: JSON.stringify({ email: String(email || "").trim(), password }),
-    });
-  } catch { throw new Error("Supabase 에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요."); }
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok) {
-    const m = String(d.error_code || d.error_description || d.msg || d.message || "");
-    if (/invalid_credentials|invalid login/i.test(m)) throw new Error("이메일 또는 비밀번호가 맞지 않습니다. (supabase.com 로그인 계정이 아니라, 프로젝트 Authentication → Users 에 만든 관리자 계정이어야 합니다)");
-    if (/not.?confirmed/i.test(m)) throw new Error("아직 인증되지 않은 계정입니다. Supabase 에서 계정을 'Auto Confirm'으로 만들어 주세요.");
-    if (r.status === 429) throw new Error("로그인 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.");
-    throw new Error("로그인하지 못했습니다. (" + (m || r.status) + ")");
-  }
-  const s = toSession(d);
-  const ok = await rawRpc("quiz_is_admin", {}, s.access_token).catch(() => false);
-  if (ok !== true) {
-    fetch(`${SB_URL}/auth/v1/logout`, { method: "POST", headers: { apikey: SB_ANON, Authorization: `Bearer ${s.access_token}` } }).catch(() => {});
-    throw new Error("이 계정은 Quiz 관리 권한이 없습니다. 관리자 명단(quiz_admins)에 이메일을 등록해 주세요.");
-  }
-  write({ ...s, admin: true });
+// ── 포털에서 이어받는 로그인 (2026-12-22) ──
+// 이 사이트에는 로그인 창이 없다. 인사팀 업무 포털이 이 창을 열었을 때, 포털이 건네는 로그인표를 받는다.
+// 받은 표는 DB(quiz_is_admin)로 확인한 뒤에만 쓴다. 상태: "wait"(확인 중) | "none"(포털에서 열지 않음) | 오류 글
+let portal = "none";
+const setPortal = v => { portal = v; subs.forEach(f => f()); };
+export function usePortalState() {
+  return useSyncExternalStore(f => { subs.add(f); return () => subs.delete(f); }, () => portal);
 }
+function askPortal() {
+  const opener = window.opener;
+  if (mock || session || !opener) return;
+  portal = "wait";
+  const timer = setTimeout(() => setPortal("포털에서 답이 없습니다."), 20000);
+  window.addEventListener("message", async function onMsg(e) {
+    if (e.source !== opener || e.data?.type !== "bim-quiz-session") return;
+    window.removeEventListener("message", onMsg);
+    clearTimeout(timer);
+    if (!e.data.ok || !e.data.session?.access_token) { setPortal(String(e.data.error || "포털 로그인을 이어받지 못했습니다.")); return; }
+    const s = { ...toSession(e.data.session), email: String(e.data.session.email || "") };
+    try {
+      if (await rawRpc("quiz_is_admin", {}, s.access_token) !== true) { setPortal("이 계정은 Quiz 관리 권한이 없습니다. 관리자 명단(quiz_admins)을 확인해 주세요."); return; }
+    } catch { setPortal("Supabase 에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요."); return; }
+    portal = "none";
+    write({ ...s, admin: true });
+  });
+  opener.postMessage({ type: "bim-quiz-ready" }, "*");   // 비밀 내용 없음 — '준비됐다'는 신호만
+}
+askPortal();
+export async function mockLogin() { if (mock) write(await mock.login("mock@example.com", "mock")); }
 
 export async function logout() {
   const s = session;
