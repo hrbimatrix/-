@@ -2411,7 +2411,7 @@ function AdminDashboard({onBack}){
   // employees 명단 자체는 건드리지 않는다 — 채용 보드도 그 명단에 쓰기 때문.
   const [empOrder,setEmpOrder]=useState([]);
   const [offOrder,setOffOrder]=useState([]); // 퇴사자 명단 '내 순서' — kv `offboarding_employees_order`
-  const orderInit=useRef(false);   // 저장된 순서가 있으면 처음 열 때 한 번만 '내 순서'로 보여 준다
+  const orderInit=useRef(false);   // 퇴사자: 저장된 순서가 있으면 처음 열 때 한 번만 '내 순서'로 보여 준다. 입사자는 항상 입사일·사번 기준으로 연다 (2026-12-24 요청)
   const dragIdRef=useRef(null);
   const dropRef=useRef(null);
   const moveEmpRef=useRef(null);
@@ -2451,7 +2451,6 @@ function AdminDashboard({onBack}){
     const ordList=Array.isArray(ord)?ord:[]; setEmpOrder(ordList);
     const offOrdList=Array.isArray(offOrd)?offOrd:[]; setOffOrder(offOrdList);
     if(!orderInit.current){orderInit.current=true;
-      if(ordList.length)setSortOn({key:"manual",dir:1});
       if(offOrdList.length)setSortOff({key:"manual",dir:1});
     }
     const empList=emps||[]; setEmployees(empList); setTpl(t||DEFAULT_TEMPLATE); setAllExtReqs(er||[]); setReloginReqs(rlReqs||[]);
@@ -2581,14 +2580,26 @@ function AdminDashboard({onBack}){
       default:return 0;
     }
   }
+  // 입사자 순서 기준 (2026-12-24 요청): 입사일이 최근인 사람이 위, 같은 날이면 사번이 큰 사람이 위. 사번에 숫자가 없으면 그 날짜의 맨 뒤
+  function byJoinThenId(a,b){
+    const t=e=>new Date(e.joinDate).getTime()||0, n=e=>/\d/.test(String(e.empId||""))?empIdNum(e.empId):-1;
+    return (t(b)-t(a))||(n(b)-n(a));
+  }
   function cmpEmp(a,b,sort,isOff){
+    if(!isOff){
+      if(sort.key==="joinDate")return -sort.dir*byJoinThenId(a,b);   // 머리글을 눌러 오름차순이면 사번까지 통째로 뒤집는다
+      if(sort.key==="elapsed")return sort.dir*byJoinThenId(a,b);
+    }
+    return cmpKey(a,b,sort,isOff)||(isOff?0:byJoinThenId(a,b));   // 다른 칸으로 정렬했을 때 값이 같은 사람끼리도 같은 기준
+  }
+  function cmpKey(a,b,sort,isOff){
     const va=sortVal(a,sort.key,isOff),vb=sortVal(b,sort.key,isOff);
     if(sort.key==="position"){
       const ua=va>=99,ub=vb>=99;
       if(ua!==ub)return ua?1:-1; // 서열 미정 직급은 오름/내림 무관 항상 맨 뒤
     }
     if(typeof va==="string")return sort.dir*va.localeCompare(vb,"ko");
-    if(sort.key==="manual"&&va===vb){const k=isOff?"leaveDate":"joinDate";return (new Date(b[k]).getTime()||0)-(new Date(a[k]).getTime()||0);}
+    if(sort.key==="manual"&&va===vb&&isOff)return (new Date(b.leaveDate).getTime()||0)-(new Date(a.leaveDate).getTime()||0);
     return sort.dir*(va-vb);
   }
 
