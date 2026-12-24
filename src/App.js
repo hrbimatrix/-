@@ -24,7 +24,7 @@ const CAT_COLORS = ["#e5484d","#F5A623","#2b8cff","#27AE60","#9B59B6","#16A085",
 
 const DEFAULT_OFFBOARDING_TEMPLATE = [
   { id:"ocat_1", category:"퇴사 당일", dueDays:0, color:"#e5484d",
-    items:[{id:"o01",label:"보안유지서약서 작성 및 제출"},{id:"o02",label:"사원증 반납"}]},
+    items:[{id:"o01",label:"퇴직자 영업비밀 서약서 작성 및 제출"},{id:"o02",label:"사원증 반납"}]},
   { id:"ocat_2", category:"퇴사 1주일 전", dueDays:-7, color:"#F5A623",
     items:[{id:"o03",label:"노트북 반납"},{id:"o04",label:"모니터 및 기타 장비 반납"},{id:"o05",label:"계정/시스템 접근 권한 회수"}]},
   { id:"ocat_3", category:"퇴사 1개월 전", dueDays:-30, color:"#2b8cff",
